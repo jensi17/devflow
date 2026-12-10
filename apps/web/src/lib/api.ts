@@ -24,8 +24,10 @@ export function setAccessToken(token: string | null): void {
   accessToken = token;
 }
 
+type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+
 async function rawRequest<T>(
-  method: 'GET' | 'POST',
+  method: HttpMethod,
   path: string,
   body: unknown,
   token: string | null,
@@ -92,7 +94,7 @@ export function refreshSession(): Promise<SessionData | null> {
 const TOKEN_PROBLEM_CODES = new Set(['TOKEN_EXPIRED', 'INVALID_TOKEN', 'UNAUTHENTICATED']);
 
 interface RequestOptions {
-  method?: 'GET' | 'POST';
+  method?: HttpMethod;
   body?: unknown;
   /** Send the access token, and transparently refresh once if it has expired. */
   auth?: boolean;

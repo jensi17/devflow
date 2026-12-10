@@ -1,38 +1,24 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import type { UserDto } from '@devflow/shared';
-import { useAuth } from '@/components/auth/auth-provider';
+import { AppHeader } from '@/components/app-header';
 import { RequireAuth } from '@/components/auth/require-auth';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { WorkspaceList } from '@/components/workspaces/workspace-list';
 import { apiRequest } from '@/lib/api';
 import { describeAuthError } from '@/lib/auth-errors';
 
 function DashboardContent() {
-  const router = useRouter();
-  const { signOut } = useAuth();
-
   // A real authenticated call: sends the access token and refreshes it transparently if expired.
   const me = useQuery({
     queryKey: ['me'],
     queryFn: () => apiRequest<{ user: UserDto }>('/auth/me', { auth: true }),
   });
 
-  async function onSignOut() {
-    await signOut();
-    router.replace('/login');
-  }
-
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-6 p-6">
-      <header className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">DevFlow</h1>
-        <Button variant="outline" onClick={onSignOut}>
-          Sign out
-        </Button>
-      </header>
+      <AppHeader />
 
       <Card>
         <CardHeader>
@@ -61,14 +47,7 @@ function DashboardContent() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Workspaces</CardTitle>
-          <CardDescription>
-            Workspace management is the next phase, so nothing is listed here yet.
-          </CardDescription>
-        </CardHeader>
-      </Card>
+      <WorkspaceList />
     </main>
   );
 }

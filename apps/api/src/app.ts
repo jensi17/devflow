@@ -11,6 +11,7 @@ import { logger } from './config/logger';
 import type { PrismaClient } from './generated/prisma/client';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { healthRouter } from './modules/health/health.routes';
+import { createWorkspaceRouter } from './modules/workspaces/workspace.routes';
 
 export interface AppDeps {
   prisma: PrismaClient;
@@ -48,6 +49,7 @@ export function createApp(env: Env, deps: AppDeps): Express {
 
   app.use('/api/v1', healthRouter);
   app.use('/api/v1/auth', createAuthRouter({ prisma: deps.prisma, env }));
+  app.use('/api/v1', createWorkspaceRouter({ prisma: deps.prisma, env }));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

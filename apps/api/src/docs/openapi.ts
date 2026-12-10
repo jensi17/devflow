@@ -1,4 +1,12 @@
-import { loginSchema, registerSchema } from '@devflow/shared';
+import {
+  acceptInvitationSchema,
+  createInvitationSchema,
+  createWorkspaceSchema,
+  loginSchema,
+  registerSchema,
+  updateMemberRoleSchema,
+  updateWorkspaceSchema,
+} from '@devflow/shared';
 import { z } from 'zod';
 
 /**
@@ -39,11 +47,174 @@ const clientHeader = {
   schema: { type: 'string', enum: ['web'] },
 };
 
+const bearer = [{ bearerAuth: [] }];
+
+const workspaceIdParam = {
+  name: 'workspaceId',
+  in: 'path',
+  required: true,
+  schema: { type: 'string', format: 'uuid' },
+};
+const idParam = (name: string) => ({
+  name,
+  in: 'path',
+  required: true,
+  schema: { type: 'string', format: 'uuid' },
+});
+
+const okResponse = (description: string) => ({
+  description,
+  content: { 'application/json': { schema: { $ref: '#/components/schemas/SuccessResponse' } } },
+});
+
+const NOT_MEMBER = errorResponse(
+  'NOT_FOUND: no such workspace, or you are not a member (same answer)',
+);
+const FORBIDDEN = errorResponse('FORBIDDEN: your role is too low for this action');
+const UNAUTH = errorResponse('UNAUTHENTICATED | INVALID_TOKEN | TOKEN_EXPIRED');
+
+const workspacePaths = {
+  '/workspaces': {
+    post: {
+      tags: ['Workspaces'],
+      summary: 'Create a workspace (you become its ADMIN)',
+      security: bearer,
+      requestBody: body(createWorkspaceSchema),
+      responses: {
+        '201': okResponse('Workspace created'),
+        '400': errorResponse('VALIDATION_ERROR'),
+        '401': UNAUTH,
+      },
+    },
+    get: {
+      tags: ['Workspaces'],
+      summary: 'List the workspaces you belong to, with your role in each',
+      security: bearer,
+      responses: { '200': okResponse('Your workspaces'), '401': UNAUTH },
+    },
+  },
+  '/workspaces/{workspaceId}': {
+    get: {
+      tags: ['Workspaces'],
+      summary: 'Get a workspace (any member)',
+      security: bearer,
+      parameters: [workspaceIdParam],
+      responses: { '200': okResponse('Workspace'), '401': UNAUTH, '404': NOT_MEMBER },
+    },
+    patch: {
+      tags: ['Workspaces'],
+      summary: 'Rename a workspace (ADMIN)',
+      security: bearer,
+      parameters: [workspaceIdParam],
+      requestBody: body(updateWorkspaceSchema),
+      responses: {
+        '200': okResponse('Renamed'),
+        '400': errorResponse('VALIDATION_ERROR'),
+        '403': FORBIDDEN,
+        '404': NOT_MEMBER,
+      },
+    },
+  },
+  '/workspaces/{workspaceId}/members': {
+    get: {
+      tags: ['Members'],
+      summary: 'List members (any member)',
+      security: bearer,
+      parameters: [workspaceIdParam],
+      responses: { '200': okResponse('Members'), '404': NOT_MEMBER },
+    },
+  },
+  '/workspaces/{workspaceId}/members/{userId}': {
+    patch: {
+      tags: ['Members'],
+      summary: 'Change a member role (ADMIN)',
+      description: 'Fails with 409 LAST_ADMIN if it would leave the workspace without an admin.',
+      security: bearer,
+      parameters: [workspaceIdParam, idParam('userId')],
+      requestBody: body(updateMemberRoleSchema),
+      responses: {
+        '200': okResponse('Role updated'),
+        '403': FORBIDDEN,
+        '404': NOT_MEMBER,
+        '409': errorResponse('LAST_ADMIN'),
+      },
+    },
+    delete: {
+      tags: ['Members'],
+      summary: 'Remove a member (ADMIN), or leave the workspace yourself (any member)',
+      security: bearer,
+      parameters: [workspaceIdParam, idParam('userId')],
+      responses: {
+        '200': okResponse('Member removed'),
+        '403': FORBIDDEN,
+        '404': NOT_MEMBER,
+        '409': errorResponse('LAST_ADMIN'),
+      },
+    },
+  },
+  '/workspaces/{workspaceId}/invitations': {
+    post: {
+      tags: ['Invitations'],
+      summary: 'Create an invitation link (MANAGER; cannot grant a role above your own)',
+      description:
+        'The raw token is returned once and only its hash is stored. Valid for 7 days, single use. ' +
+        'If `email` is given, only the account with that email can accept it.',
+      security: bearer,
+      parameters: [workspaceIdParam],
+      requestBody: body(createInvitationSchema),
+      responses: {
+        '201': okResponse('Invitation created (includes the one-time token)'),
+        '403': FORBIDDEN,
+        '404': NOT_MEMBER,
+      },
+    },
+    get: {
+      tags: ['Invitations'],
+      summary: 'List pending invitations (MANAGER)',
+      security: bearer,
+      parameters: [workspaceIdParam],
+      responses: { '200': okResponse('Pending invitations'), '403': FORBIDDEN, '404': NOT_MEMBER },
+    },
+  },
+  '/workspaces/{workspaceId}/invitations/{invitationId}': {
+    delete: {
+      tags: ['Invitations'],
+      summary: 'Revoke a pending invitation (MANAGER)',
+      security: bearer,
+      parameters: [workspaceIdParam, idParam('invitationId')],
+      responses: { '200': okResponse('Revoked'), '403': FORBIDDEN, '404': NOT_MEMBER },
+    },
+  },
+  '/invitations/accept': {
+    post: {
+      tags: ['Invitations'],
+      summary: 'Accept an invitation and join the workspace',
+      security: bearer,
+      requestBody: body(acceptInvitationSchema),
+      responses: {
+        '200': okResponse('Joined'),
+        '400': errorResponse('INVALID_INVITATION (unknown, expired, used, revoked or not for you)'),
+        '409': errorResponse('ALREADY_MEMBER'),
+        '429': errorResponse('RATE_LIMITED'),
+      },
+    },
+  },
+  '/workspaces/{workspaceId}/activity': {
+    get: {
+      tags: ['Workspaces'],
+      summary: 'Recent audit log entries, newest first (MANAGER)',
+      security: bearer,
+      parameters: [workspaceIdParam],
+      responses: { '200': okResponse('Activity'), '403': FORBIDDEN, '404': NOT_MEMBER },
+    },
+  },
+};
+
 export const openApiSpec = {
   openapi: '3.0.3',
   info: {
     title: 'DevFlow API',
-    version: '0.2.0',
+    version: '0.3.0',
     description:
       'Links planned work (tasks) to actual work (GitHub commits, PRs, CI runs). ' +
       'Every response uses `{ success, message, data }` or `{ success: false, message, error: { code } }`.',
@@ -52,8 +223,12 @@ export const openApiSpec = {
   tags: [
     { name: 'Health', description: 'Liveness' },
     { name: 'Auth', description: 'Accounts and sessions' },
+    { name: 'Workspaces', description: 'Isolated tenants. Everything private lives inside one.' },
+    { name: 'Members', description: 'Who belongs to a workspace and with which role' },
+    { name: 'Invitations', description: 'Single-use, expiring invite links' },
   ],
   paths: {
+    ...workspacePaths,
     '/health': {
       get: {
         tags: ['Health'],
@@ -167,6 +342,14 @@ export const openApiSpec = {
           success: { type: 'boolean', enum: [true] },
           message: { type: 'string' },
           data: { type: 'object', properties: { user: { $ref: '#/components/schemas/User' } } },
+        },
+      },
+      SuccessResponse: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', enum: [true] },
+          message: { type: 'string' },
+          data: { description: 'Endpoint specific payload (see the DTOs in packages/shared)' },
         },
       },
       ErrorResponse: {

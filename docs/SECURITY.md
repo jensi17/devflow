@@ -19,11 +19,14 @@ A living checklist. Status is updated each phase; the full review happens in Pha
 | httpOnly + Secure + SameSite refresh cookie, path-scoped                        | Done                                                                                            |
 | CSRF header check on cookie-authenticated routes                                | Done                                                                                            |
 | Auth rate limiting (in memory)                                                  | Done; Redis-backed in Phase 8                                                                   |
-| Workspace role checked from the database on every request, 404 for non-members  | Middleware done and tested; applied to routes in Phase 3                                        |
-| Workspace isolation tests on real endpoints                                     | Phase 3 onward                                                                                  |
+| Workspace role checked from the database on every request, 404 for non-members  | Done, applied to all workspace routes                                                           |
+| Workspace isolation tests on real endpoints                                     | Done for workspaces; each later module must add its own                                         |
+| Invitation tokens: 256-bit random, hashed at rest, single use, expiring         | Done                                                                                            |
+| No privilege escalation (invite role capped at inviter's role, last admin kept) | Done                                                                                            |
+| Open-redirect-safe post-login redirect (`next`)                                 | Done                                                                                            |
 | Webhook HMAC verification on raw body                                           | Phase 6                                                                                         |
 | GitHub token encryption at rest                                                 | Phase 5                                                                                         |
-| Audit log for admin actions                                                     | Phase 3 onward                                                                                  |
+| Audit log for admin actions                                                     | Done for workspace changes; extended per module                                                 |
 | Dependency and build-script review                                              | Ongoing: install scripts are denied by default in `pnpm-workspace.yaml` and approved one by one |
 
 ## Reporting

@@ -215,6 +215,9 @@ model Task {
   description String?
   status      TaskStatus   @default(BACKLOG)
   priority    TaskPriority @default(MEDIUM)
+  /// Order inside a board column (ascending). Float so a card can be dropped between two others
+  /// by taking the midpoint, without renumbering the whole column.
+  position    Float        @default(0)
   assigneeId  String?      @db.Uuid
   creatorId   String       @db.Uuid
   parentId    String?      @db.Uuid
@@ -235,6 +238,7 @@ model Task {
 
   @@unique([projectId, number])
   @@index([projectId, status, deletedAt])
+  @@index([projectId, status, position])
   @@index([assigneeId])
   @@index([parentId])
   @@index([projectId, dueDate])

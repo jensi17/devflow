@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.next/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
+.turbo/
+*.tsbuildinfo
+playwright-report/
+test-results/
+.claude/settings.local.json

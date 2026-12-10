@@ -3,4 +3,9 @@ packages:
   - 'packages/*'
 allowBuilds:
   '@parcel/watcher': false
+  '@prisma/engines': true
+  argon2: true
   esbuild: true
+  prisma: true
+  sharp: false
+  unrs-resolver: false

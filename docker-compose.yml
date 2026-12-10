@@ -1,0 +1,23 @@
+# Local development database. Production uses Neon.
+# The default password below is for local development only and is never used in production.
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: devflow-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-devflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-devflow_local_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-devflow}
+    ports:
+      - '5432:5432'
+    volumes:
+      - devflow_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-devflow} -d ${POSTGRES_DB:-devflow}']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  devflow_pgdata:

@@ -1,23 +1,36 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useMutation } from '@tanstack/react-query';
-import { registerSchema, toFieldErrors, type RegisterInput } from '@devflow/shared';
+import { registerSchema, toFieldErrors } from '@devflow/shared';
+import { useAuth } from '@/components/auth/auth-provider';
 import { AuthCard } from '@/components/auth/auth-card';
 import { FormField } from '@/components/auth/form-field';
 import { Button } from '@/components/ui/button';
-import { ApiRequestError, apiPost } from '@/lib/api';
+import { ApiRequestError } from '@/lib/api';
 import { describeAuthError } from '@/lib/auth-errors';
+import { registerRequest } from '@/lib/auth';
 
 export default function RegisterPage() {
   const router = useRouter();
+  const { status, onSignedIn } = useAuth();
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
+  useEffect(() => {
+    if (status === 'authenticated') router.replace('/dashboard');
+  }, [status, router]);
+
   const register = useMutation({
-    mutationFn: (input: RegisterInput) => apiPost<unknown>('/auth/register', input),
-    // Session storage and the post-signup destination are implemented in Phase 2.
-    onSuccess: () => router.push('/'),
+    mutationFn: registerRequest,
+    onSuccess: (session) => {
+      onSignedIn(session);
+      router.replace('/dashboard');
+    },
+    onError: (error) => {
+      // The server re-validates everything; show its per-field messages under the inputs.
+      if (error instanceof ApiRequestError && error.fields) setFieldErrors(error.fields);
+    },
   });
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -61,11 +74,12 @@ export default function RegisterPage() {
           error={fieldErrors.password}
           hint="At least 10 characters with upper and lower case letters and a number."
         />
-        {register.error instanceof ApiRequestError && (
-          <p role="alert" className="text-destructive text-sm">
-            {describeAuthError(register.error)}
-          </p>
-        )}
+        {register.error &&
+          !(register.error instanceof ApiRequestError && register.error.fields) && (
+            <p role="alert" className="text-destructive text-sm">
+              {describeAuthError(register.error)}
+            </p>
+          )}
         <Button type="submit" className="w-full" disabled={register.isPending}>
           {register.isPending ? 'Creating account…' : 'Create account'}
         </Button>

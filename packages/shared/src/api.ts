@@ -10,10 +10,23 @@ export interface ApiSuccess<T> {
 export interface ApiError {
   success: false;
   message: string;
-  error: { code: string };
+  error: { code: string; fields?: Record<string, string> };
 }
 
 export type ApiResponse<T> = ApiSuccess<T> | ApiError;
+
+/** The only user fields the API ever exposes. */
+export interface UserDto {
+  id: string;
+  email: string;
+  name: string;
+}
+
+/** Body of register / login / refresh responses. The refresh token is NOT here (cookie only). */
+export interface SessionData {
+  user: UserDto;
+  accessToken: string;
+}
 
 /** Flattens a Zod error into `{ fieldName: firstMessage }` for showing under form inputs. */
 export function toFieldErrors(error: z.ZodError): Record<string, string> {

@@ -16,14 +16,20 @@
   - `packages/shared` with Zod register/login schemas and API envelope types
   - Next.js app with Tailwind, shadcn/ui and TanStack Query; `/login` and `/register` pages with validation and loading/error states
 
+- **Phase 2 – Authentication**
+  - Register, login, `me`, logout, and rotating refresh tokens with reuse detection (family revocation), all documented in Swagger
+  - Argon2id hashing, shared password policy, timing-equalised login, CSRF header check, auth rate limiting
+  - RBAC foundation: role hierarchy plus `requireWorkspaceRole` middleware (404 for non-members), tested with a throwaway app
+  - 62 new tests (83 total). Mutation checks confirmed the reuse-detection and role-check tests fail when the code is disabled
+  - Web: in-memory access token, single-flight refresh, session restore on reload, protected `/dashboard`, working login/register/sign-out (verified in a browser)
+
 ## In progress
 
 - Nothing
 
 ## Pending
 
-- Phase 2: Authentication (the login/register pages call `/api/v1/auth/*`; until then they show "not available yet" and the post-login redirect is a stub to `/`)
-- Phase 3: Workspaces
+- Phase 3: Workspaces (apply `requireWorkspaceRole` to real routes, add isolation tests on real endpoints, workspace selector replaces the dashboard placeholder)
 - Phase 4: Projects and tasks
 - Phase 5: GitHub integration
 - Phase 6: Webhook pipeline
@@ -31,7 +37,9 @@
 - Phase 8: CI monitoring and analytics
 - Phase 9: Hardening and deploy (CI must start a Postgres service for the database tests)
 - Phase 10: Portfolio polish
-- Docs still to write as features land: `API.md`, `AUTHENTICATION.md`, `GITHUB_INTEGRATION.md`, `WEBHOOKS.md`, `SECURITY.md`, `DEPLOYMENT.md`
+- Docs still to write as features land: `GITHUB_INTEGRATION.md`, `WEBHOOKS.md`, `DEPLOYMENT.md` (`API.md`, `AUTHENTICATION.md`, `SECURITY.md` exist and grow each phase)
+- Email verification and password reset are deferred by the brief
+- Phase 8: replace the in-memory rate-limit store with Upstash Redis (keep in-memory as the fallback)
 - Decide in Phase 4: enforce task assignee ∈ project members with a composite foreign key or in the service layer
 
 ## Blocked

@@ -7,7 +7,7 @@ export interface SuccessBody<T> {
 export interface ErrorBody {
   success: false;
   message: string;
-  error: { code: string };
+  error: { code: string; fields?: Record<string, string> };
 }
 
 export const ok = <T>(data: T, message = 'OK'): SuccessBody<T> => ({
@@ -16,8 +16,12 @@ export const ok = <T>(data: T, message = 'OK'): SuccessBody<T> => ({
   data,
 });
 
-export const fail = (code: string, message: string): ErrorBody => ({
+export const fail = (
+  code: string,
+  message: string,
+  fields?: Record<string, string>,
+): ErrorBody => ({
   success: false,
   message,
-  error: { code },
+  error: fields ? { code, fields } : { code },
 });

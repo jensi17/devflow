@@ -30,13 +30,20 @@
   - 36 new tests (119 total); mutation checks (no row lock, unscoped list, unscoped revoke, no role cap) each made tests fail
   - Web: workspace list and create on the dashboard, workspace page (members, roles, invitations, activity) with role-aware controls, `/invite` accept page, login redirect that preserves the destination (open-redirect safe), shared header with sign-out (verified in a browser with two users)
 
+- **Phase 4 – Projects and tasks**
+  - Projects with unique keys, project members, labels; tasks numbered `DEV-123` atomically; comments; per-change task activity; all in Swagger (see `docs/PROJECTS.md`)
+  - Board order with a float `position` (midpoint, row lock, renumber when the gap is tiny); status/position change only via `POST .../move`
+  - Developers see only their projects; edit/assign/delete rules by role; assignee and labels validated in the service layer; removing a member unassigns their tasks
+  - 54 new API tests plus 11 board-logic tests (184 total); 8 mutation checks each made a test fail
+  - Web: projects on the workspace page, kanban board (dnd-kit, optimistic moves with rollback, keyboard support), task panel (fields, comments, history), project settings (members, labels, merged-PR rule), search and "assigned to me" filters; verified in a browser as Admin and Developer
+  - Fixed during browser testing: after sign-out the next login was sent to the previous user's page
+
 ## In progress
 
 - Nothing
 
 ## Pending
 
-- Phase 4: Projects and tasks
 - Phase 5: GitHub integration
 - Phase 6: Webhook pipeline
 - Phase 7: Real-time and notifications
@@ -47,7 +54,7 @@
 - Email verification and password reset are deferred by the brief
 - Not built in Phase 3: workspace deletion, ownership transfer, emailing invitations (links are copied by hand), activity log paging
 - Phase 8: replace the in-memory rate-limit store with Upstash Redis (keep in-memory as the fallback)
-- Decide in Phase 4: enforce task assignee ∈ project members with a composite foreign key or in the service layer
+- Not built in Phase 4: subtasks UI, attachments, board paging beyond 500 tasks, applying the merged-PR rule (needs Phases 5–6)
 
 ## Blocked
 

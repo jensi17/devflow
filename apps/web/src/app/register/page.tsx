@@ -1,7 +1,7 @@
-'use client';
+﻿'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useEffect, useState, type FormEvent } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useMutation } from '@tanstack/react-query';
 import { registerSchema, toFieldErrors } from '@devflow/shared';
 import { useAuth } from '@/components/auth/auth-provider';
@@ -10,22 +10,25 @@ import { FormField } from '@/components/auth/form-field';
 import { Button } from '@/components/ui/button';
 import { ApiRequestError } from '@/lib/api';
 import { describeAuthError } from '@/lib/auth-errors';
+import { safeNextPath, withNext } from '@/lib/redirect';
 import { registerRequest } from '@/lib/auth';
 
-export default function RegisterPage() {
+function RegisterForm() {
   const router = useRouter();
+  const next = useSearchParams().get('next');
+  const destination = safeNextPath(next);
   const { status, onSignedIn } = useAuth();
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    if (status === 'authenticated') router.replace('/dashboard');
-  }, [status, router]);
+    if (status === 'authenticated') router.replace(destination);
+  }, [status, router, destination]);
 
   const register = useMutation({
     mutationFn: registerRequest,
     onSuccess: (session) => {
       onSignedIn(session);
-      router.replace('/dashboard');
+      router.replace(destination);
     },
     onError: (error) => {
       // The server re-validates everything; show its per-field messages under the inputs.
@@ -55,7 +58,7 @@ export default function RegisterPage() {
       description="Link every commit and pull request to the task it belongs to."
       footerText="Already have an account?"
       footerLinkText="Sign in"
-      footerHref="/login"
+      footerHref={withNext('/login', next)}
     >
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         <FormField id="name" label="Name" autoComplete="name" error={fieldErrors.name} />
@@ -81,9 +84,18 @@ export default function RegisterPage() {
             </p>
           )}
         <Button type="submit" className="w-full" disabled={register.isPending}>
-          {register.isPending ? 'Creating account…' : 'Create account'}
+          {register.isPending ? 'Creating accountâ€¦' : 'Create account'}
         </Button>
       </form>
     </AuthCard>
+  );
+}
+
+export default function RegisterPage() {
+  // useSearchParams needs a Suspense boundary so the page can still be prerendered.
+  return (
+    <Suspense>
+      <RegisterForm />
+    </Suspense>
   );
 }

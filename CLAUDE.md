@@ -10,7 +10,8 @@ Next.js, TypeScript (strict), Tailwind, shadcn/ui, dnd-kit, TanStack Query · Ex
 
 - `pnpm install`
 - `pnpm typecheck` / `pnpm lint` / `pnpm test` / `pnpm build` / `pnpm format:check`
-- `pnpm dev:api`
+- `pnpm dev:api` / `pnpm --filter @devflow/web dev`
+- `pnpm --filter @devflow/api db:migrate` / `db:seed` / `db:reset` (Postgres is on host port 5433)
 - `docker compose up -d` (local Postgres)
 
 ## Architecture rules

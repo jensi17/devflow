@@ -23,6 +23,37 @@ Enforced by the database with composite foreign keys:
 
 `GitHubWebhookEvent` has an `enqueuedAt` column and an index on `(status, enqueuedAt)`. See `ARCHITECTURE.md`.
 
+## Implemented in Phase 1
+
+Schema: `apps/api/prisma/schema.prisma`. Migration: `apps/api/prisma/migrations/*_init`. Prisma 7.10.1 (pinned: the `latest` npm tag currently points to a release candidate) with the `pg` driver adapter.
+
+Changes from the Phase 0 sketch:
+
+- `Project.autoMoveOnPrMerge` (boolean) became `Project.onPrMergedStatus` (nullable `TaskStatus`). `null` means the rule is off, otherwise merged PRs move linked tasks to that status. One column says both "enabled?" and "move to what?".
+- `GitHubRepository.githubRepoId` is globally unique, so one GitHub repo maps to exactly one project. This keeps webhook routing unambiguous.
+- `GitHubPullRequest.githubUpdatedAt` stores GitHub's own `updated_at`, used in Phase 6 to ignore stale out-of-order deliveries.
+- `Project.key` stays reserved after a soft delete (the unique index ignores `deletedAt`), so `DEV-12` never refers to two different projects over time.
+
+### Constraints Prisma cannot express (hand-written SQL in the migration)
+
+| Constraint                                | Why                                                                                       |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `User.email = lower(email)`               | The unique index is case-sensitive; this stops `A@x.dev` and `a@x.dev` being two accounts |
+| `Project.key ~ '^[A-Z][A-Z0-9]{1,9}$'`    | Keys must look like `DEV`, because task references are parsed from commit text            |
+| `Task.number >= 1`, `parentId <> id`      | No zero or negative numbers, and a task cannot be its own subtask                         |
+| `TaskGitHubLink`: commit XOR pull request | A link points at exactly one target                                                       |
+| `GitHubWebhookEvent.attempts >= 0`        | The retry counter cannot go negative                                                      |
+
+### Tests
+
+`apps/api/tests/database.test.ts` runs against a separate `devflow_test` database (created and migrated automatically by Jest global setup). It covers duplicate and concurrent task numbering, project-key rules, workspace-scoped project members (including the cross-workspace and mismatched-workspace attempts and cascade removal), duplicate commits, pull requests, webhook deliveries and notifications, the outbox defaults, and the CHECK constraints.
+
+Mutation check: with the `ProjectMember(workspaceId, userId)` foreign key dropped, the cross-workspace test fails, so the test really guards the rule.
+
+### Not enforced by the database yet
+
+- `Task.assigneeId` must be a member of the task's project, and `TaskLabel` should connect a task and label from the same project. Both are validated in the service layer in Phase 4. They could also become composite foreign keys, as was done for `ProjectMember`.
+
 ## Entities
 
 Auth: `User`, `RefreshToken`, `GitHubAccount`.

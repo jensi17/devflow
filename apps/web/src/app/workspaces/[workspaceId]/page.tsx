@@ -8,6 +8,7 @@ import { updateWorkspaceSchema, toFieldErrors } from '@devflow/shared';
 import { AppHeader } from '@/components/app-header';
 import { useAuth } from '@/components/auth/auth-provider';
 import { RequireAuth } from '@/components/auth/require-auth';
+import { ProjectList } from '@/components/projects/project-list';
 import { ActivitySection } from '@/components/workspaces/activity-section';
 import { InvitationsSection } from '@/components/workspaces/invitations-section';
 import { MembersSection } from '@/components/workspaces/members-section';
@@ -128,6 +129,7 @@ function WorkspaceContent({ workspaceId }: { workspaceId: string }) {
         )}
       </header>
 
+      <ProjectList workspaceId={workspaceId} role={ws.role} />
       <MembersSection
         workspaceId={workspaceId}
         myUserId={user?.id ?? ''}

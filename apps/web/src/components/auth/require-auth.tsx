@@ -11,14 +11,16 @@ import { withNext } from '@/lib/redirect';
  * Real protection is the API, which rejects every request without a valid token.
  */
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { status } = useAuth();
+  const { status, signedOutByUser } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
-    if (status === 'unauthenticated') {
-      router.replace(withNext('/login', window.location.pathname + window.location.search));
-    }
-  }, [status, router]);
+    if (status !== 'unauthenticated') return;
+    // After a deliberate sign-out do not remember the page: the next person to sign in on this
+    // browser must not be sent to the previous user's page.
+    const here = signedOutByUser ? null : window.location.pathname + window.location.search;
+    router.replace(withNext('/login', here));
+  }, [status, signedOutByUser, router]);
 
   if (status !== 'authenticated') {
     return (

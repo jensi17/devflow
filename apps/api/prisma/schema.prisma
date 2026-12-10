@@ -1,0 +1,473 @@
+// DevFlow database schema. Design rationale: docs/DATABASE.md
+//
+// Conventions
+// - UUID primary keys, createdAt/updatedAt on mutable rows.
+// - Soft delete (deletedAt) only on Project and Task.
+// - Cross-table rules Prisma cannot express (CHECK constraints) live in the migration SQL.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum WorkspaceRole {
+  ADMIN
+  MANAGER
+  DEVELOPER
+}
+
+enum TaskStatus {
+  BACKLOG
+  TODO
+  IN_PROGRESS
+  IN_REVIEW
+  DONE
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum PullRequestState {
+  OPEN
+  CLOSED
+  MERGED
+}
+
+enum ReviewStatus {
+  NONE
+  APPROVED
+  CHANGES_REQUESTED
+  COMMENTED
+}
+
+enum WebhookEventStatus {
+  RECEIVED
+  PROCESSED
+  FAILED
+}
+
+// ───────────────────────────── Auth ─────────────────────────────
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique // stored lowercase (enforced by CHECK in migration)
+  passwordHash String
+  name         String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  refreshTokens     RefreshToken[]
+  githubAccount     GitHubAccount?
+  workspaceMembers  WorkspaceMember[]
+  createdWorkspaces Workspace[]           @relation("WorkspaceCreator")
+  sentInvitations   WorkspaceInvitation[] @relation("InvitationSender")
+  assignedTasks     Task[]                @relation("TaskAssignee")
+  createdTasks      Task[]                @relation("TaskCreator")
+  comments          TaskComment[]
+  taskActivities    TaskActivity[]
+  notifications     Notification[]
+  activityLogs      ActivityLog[]
+}
+
+/// Only a SHA-256 hash of the token is stored. All tokens from one login chain share a familyId;
+/// presenting an already-rotated token revokes the whole family (reuse detection).
+model RefreshToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  tokenHash    String    @unique
+  familyId     String    @db.Uuid
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?   @db.Uuid
+  createdAt    DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+model GitHubAccount {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @unique @db.Uuid
+  githubUserId   BigInt   @unique
+  login          String
+  encryptedToken String // AES-256-GCM ciphertext; never sent to the frontend
+  scopes         String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ───────────────────────────── Workspaces ─────────────────────────────
+
+model Workspace {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  slug        String   @unique
+  createdById String   @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  createdBy     User                  @relation("WorkspaceCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  members       WorkspaceMember[]
+  invitations   WorkspaceInvitation[]
+  projects      Project[]
+  notifications Notification[]
+  activityLogs  ActivityLog[]
+}
+
+model WorkspaceMember {
+  id          String        @id @default(uuid()) @db.Uuid
+  workspaceId String        @db.Uuid
+  userId      String        @db.Uuid
+  role        WorkspaceRole
+  createdAt   DateTime      @default(now())
+
+  workspace      Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projectMembers ProjectMember[]
+
+  // Also the target of ProjectMember's composite foreign key.
+  @@unique([workspaceId, userId])
+  @@index([userId])
+}
+
+model WorkspaceInvitation {
+  id          String        @id @default(uuid()) @db.Uuid
+  workspaceId String        @db.Uuid
+  invitedById String        @db.Uuid
+  email       String? // optional: an invite link is enough for the MVP
+  role        WorkspaceRole
+  tokenHash   String        @unique
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime      @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invitedBy User      @relation("InvitationSender", fields: [invitedById], references: [id], onDelete: Restrict)
+
+  @@index([workspaceId])
+}
+
+// ───────────────────────────── Projects and tasks ─────────────────────────────
+
+model Project {
+  id               String      @id @default(uuid()) @db.Uuid
+  workspaceId      String      @db.Uuid
+  key              String // e.g. "DEV"; unique per workspace; stays reserved after soft delete
+  name             String
+  description      String?
+  /// Next task number to hand out. Incremented atomically inside the task-creation transaction.
+  nextTaskNumber   Int         @default(1)
+  /// null = the "merged PR moves the task" rule is OFF. Otherwise tasks move to this status.
+  onPrMergedStatus TaskStatus?
+  deletedAt        DateTime?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  workspace    Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  members      ProjectMember[]
+  tasks        Task[]
+  labels       Label[]
+  repositories GitHubRepository[]
+
+  @@unique([workspaceId, key])
+  // Target of ProjectMember's composite foreign key (project + workspace must agree).
+  @@unique([id, workspaceId])
+  @@index([workspaceId, deletedAt])
+}
+
+/// A project member MUST also be a member of the project's workspace. Enforced by the database:
+/// (projectId, workspaceId) -> Project(id, workspaceId) and
+/// (workspaceId, userId)    -> WorkspaceMember(workspaceId, userId).
+model ProjectMember {
+  projectId   String   @db.Uuid
+  workspaceId String   @db.Uuid
+  userId      String   @db.Uuid
+  createdAt   DateTime @default(now())
+
+  project         Project         @relation(fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  workspaceMember WorkspaceMember @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade)
+
+  @@id([projectId, userId])
+  @@index([workspaceId, userId])
+}
+
+model Task {
+  id          String       @id @default(uuid()) @db.Uuid
+  projectId   String       @db.Uuid
+  number      Int // per-project sequence, shown as KEY-number (e.g. DEV-123)
+  title       String
+  description String?
+  status      TaskStatus   @default(BACKLOG)
+  priority    TaskPriority @default(MEDIUM)
+  assigneeId  String?      @db.Uuid
+  creatorId   String       @db.Uuid
+  parentId    String?      @db.Uuid
+  dueDate     DateTime?
+  deletedAt   DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  project     Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  assignee    User?            @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  creator     User             @relation("TaskCreator", fields: [creatorId], references: [id], onDelete: Restrict)
+  parent      Task?            @relation("Subtasks", fields: [parentId], references: [id], onDelete: SetNull)
+  subtasks    Task[]           @relation("Subtasks")
+  comments    TaskComment[]
+  labels      TaskLabel[]
+  activities  TaskActivity[]
+  githubLinks TaskGitHubLink[]
+
+  @@unique([projectId, number])
+  @@index([projectId, status, deletedAt])
+  @@index([assigneeId])
+  @@index([parentId])
+  @@index([projectId, dueDate])
+}
+
+model TaskComment {
+  id        String   @id @default(uuid()) @db.Uuid
+  taskId    String   @db.Uuid
+  authorId  String   @db.Uuid
+  body      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  task   Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([taskId, createdAt])
+}
+
+model Label {
+  id        String   @id @default(uuid()) @db.Uuid
+  projectId String   @db.Uuid
+  name      String
+  color     String
+  createdAt DateTime @default(now())
+
+  project Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks   TaskLabel[]
+
+  @@unique([projectId, name])
+}
+
+model TaskLabel {
+  taskId  String @db.Uuid
+  labelId String @db.Uuid
+
+  task  Task  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  label Label @relation(fields: [labelId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, labelId])
+  @@index([labelId])
+}
+
+model TaskActivity {
+  id        String   @id @default(uuid()) @db.Uuid
+  taskId    String   @db.Uuid
+  actorId   String?  @db.Uuid // null = system / GitHub event
+  type      String // e.g. STATUS_CHANGED, COMMIT_LINKED, PR_MERGED
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  task  Task  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([taskId, createdAt])
+}
+
+// ───────────────────────────── GitHub ─────────────────────────────
+
+model GitHubRepository {
+  id               String   @id @default(uuid()) @db.Uuid
+  projectId        String   @db.Uuid
+  githubRepoId     BigInt   @unique // one GitHub repo maps to exactly one project
+  owner            String
+  name             String
+  url              String
+  defaultBranch    String
+  webhookId        BigInt?
+  webhookSecretEnc String? // encrypted per-repository webhook secret
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  project       Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  commits       GitHubCommit[]
+  pullRequests  GitHubPullRequest[]
+  workflowRuns  GitHubWorkflowRun[]
+  webhookEvents GitHubWebhookEvent[]
+
+  @@index([projectId])
+}
+
+model GitHubCommit {
+  id           String   @id @default(uuid()) @db.Uuid
+  repositoryId String   @db.Uuid
+  sha          String
+  message      String
+  authorName   String
+  authorLogin  String?
+  branch       String?
+  url          String
+  committedAt  DateTime
+  createdAt    DateTime @default(now())
+
+  repository GitHubRepository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  taskLinks  TaskGitHubLink[]
+
+  @@unique([repositoryId, sha])
+  @@index([repositoryId, committedAt])
+}
+
+model GitHubPullRequest {
+  id              String           @id @default(uuid()) @db.Uuid
+  repositoryId    String           @db.Uuid
+  number          Int
+  title           String
+  state           PullRequestState
+  headBranch      String
+  baseBranch      String
+  authorLogin     String
+  url             String
+  reviewStatus    ReviewStatus     @default(NONE)
+  mergedAt        DateTime?
+  /// GitHub's own updated_at; used to ignore stale (out-of-order) webhook deliveries.
+  githubUpdatedAt DateTime
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  repository GitHubRepository          @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  reviews    GitHubPullRequestReview[]
+  taskLinks  TaskGitHubLink[]
+
+  @@unique([repositoryId, number])
+  @@index([repositoryId, state])
+}
+
+model GitHubPullRequestReview {
+  id             String       @id @default(uuid()) @db.Uuid
+  pullRequestId  String       @db.Uuid
+  githubReviewId BigInt       @unique
+  state          ReviewStatus
+  reviewerLogin  String
+  submittedAt    DateTime
+  createdAt      DateTime     @default(now())
+
+  pullRequest GitHubPullRequest @relation(fields: [pullRequestId], references: [id], onDelete: Cascade)
+
+  @@index([pullRequestId])
+}
+
+model GitHubWorkflowRun {
+  id              String    @id @default(uuid()) @db.Uuid
+  repositoryId    String    @db.Uuid
+  githubRunId     BigInt    @unique
+  name            String
+  status          String // queued | in_progress | completed
+  conclusion      String? // success | failure | cancelled | ...
+  branch          String?
+  headSha         String
+  url             String
+  runStartedAt    DateTime?
+  githubUpdatedAt DateTime
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  repository GitHubRepository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
+  @@index([repositoryId, runStartedAt])
+}
+
+/// Doubles as the webhook OUTBOX: the row is saved first, the job is enqueued second, and a
+/// sweeper re-enqueues rows with status RECEIVED whose enqueuedAt is null or stale.
+model GitHubWebhookEvent {
+  id           String             @id @default(uuid()) @db.Uuid
+  deliveryId   String             @unique // X-GitHub-Delivery: idempotency key
+  repositoryId String?            @db.Uuid
+  eventType    String
+  action       String?
+  payload      Json
+  status       WebhookEventStatus @default(RECEIVED)
+  attempts     Int                @default(0)
+  lastError    String?
+  enqueuedAt   DateTime?
+  processedAt  DateTime?
+  receivedAt   DateTime           @default(now())
+
+  repository GitHubRepository? @relation(fields: [repositoryId], references: [id], onDelete: SetNull)
+
+  @@index([status, enqueuedAt])
+  @@index([repositoryId, receivedAt])
+}
+
+/// Links a task to exactly one commit OR one pull request (CHECK constraint in the migration).
+model TaskGitHubLink {
+  id            String   @id @default(uuid()) @db.Uuid
+  taskId        String   @db.Uuid
+  commitId      String?  @db.Uuid
+  pullRequestId String?  @db.Uuid
+  createdAt     DateTime @default(now())
+
+  task        Task               @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  commit      GitHubCommit?      @relation(fields: [commitId], references: [id], onDelete: Cascade)
+  pullRequest GitHubPullRequest? @relation(fields: [pullRequestId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, commitId])
+  @@unique([taskId, pullRequestId])
+  @@index([commitId])
+  @@index([pullRequestId])
+}
+
+// ───────────────────────────── Collaboration ─────────────────────────────
+
+model Notification {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @db.Uuid
+  userId      String    @db.Uuid
+  type        String
+  title       String
+  body        String?
+  data        Json?
+  /// Deterministic key (e.g. "pr-merged:<deliveryId>") so duplicate webhooks never notify twice.
+  dedupeKey   String
+  readAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, readAt, createdAt])
+}
+
+model ActivityLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @db.Uuid
+  actorId     String?  @db.Uuid
+  action      String // e.g. MEMBER_ROLE_CHANGED, WEBHOOK_REPROCESSED
+  entityType  String
+  entityId    String?
+  meta        Json?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actor     User?     @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+}

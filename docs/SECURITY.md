@@ -1,0 +1,31 @@
+# Security
+
+A living checklist. Status is updated each phase; the full review happens in Phase 9.
+
+| Control                                                                         | Status                                                                                          |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Helmet security headers (strict CSP everywhere except the Swagger UI route)     | Done                                                                                            |
+| CORS limited to `FRONTEND_ORIGIN`, credentials allowed                          | Done                                                                                            |
+| Request body limit (100 KB)                                                     | Done                                                                                            |
+| Zod validation on all inputs so far (auth)                                      | Done, continues per module                                                                      |
+| Safe error responses (no stack traces or internals)                             | Done                                                                                            |
+| Secrets redacted from logs (auth headers, cookies, token fields)                | Done                                                                                            |
+| Secrets never in git; `.env` ignored, `.env.example` only                       | Done                                                                                            |
+| Environment validation: refuses weak or missing JWT secret, never echoes values | Done                                                                                            |
+| Argon2id password hashing, password policy                                      | Done                                                                                            |
+| Login does not reveal whether an email exists (message and timing)              | Done                                                                                            |
+| Short-lived access tokens, algorithm pinned to HS256                            | Done                                                                                            |
+| Refresh token rotation, hashed storage, family revocation on reuse              | Done                                                                                            |
+| httpOnly + Secure + SameSite refresh cookie, path-scoped                        | Done                                                                                            |
+| CSRF header check on cookie-authenticated routes                                | Done                                                                                            |
+| Auth rate limiting (in memory)                                                  | Done; Redis-backed in Phase 8                                                                   |
+| Workspace role checked from the database on every request, 404 for non-members  | Middleware done and tested; applied to routes in Phase 3                                        |
+| Workspace isolation tests on real endpoints                                     | Phase 3 onward                                                                                  |
+| Webhook HMAC verification on raw body                                           | Phase 6                                                                                         |
+| GitHub token encryption at rest                                                 | Phase 5                                                                                         |
+| Audit log for admin actions                                                     | Phase 3 onward                                                                                  |
+| Dependency and build-script review                                              | Ongoing: install scripts are denied by default in `pnpm-workspace.yaml` and approved one by one |
+
+## Reporting
+
+This is a portfolio project. Please open a GitHub issue for security concerns.

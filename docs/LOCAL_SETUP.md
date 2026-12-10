@@ -42,7 +42,15 @@ pnpm dev:api                      # http://localhost:4000/api/v1/health
 pnpm --filter @devflow/web dev    # http://localhost:3000
 ```
 
-The login and register pages validate input and call `/api/v1/auth/*`. Those endpoints arrive in Phase 2, so until then the forms show "The sign-in service is not available yet".
+Open http://localhost:3000, create an account or sign in with a seeded demo user (see above). The API's Swagger UI is at http://localhost:4000/api/docs.
+
+`.env` needs `JWT_ACCESS_SECRET` (at least 32 characters). Generate one with:
+
+```powershell
+[Convert]::ToBase64String((1..48 | ForEach-Object { [byte](Get-Random -Maximum 256) }))
+```
+
+The API loads the repo-root `.env` itself and refuses to start if the secret is missing or too short.
 
 ## Quality checks
 

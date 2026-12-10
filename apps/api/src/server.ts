@@ -1,3 +1,11 @@
+import path from 'node:path';
+import dotenv from 'dotenv';
+
+// Local development: read the single .env at the repo root. In production the platform
+// (Render) injects real environment variables and this file does not exist, which is fine.
+// Must run before anything reads process.env.
+dotenv.config({ path: path.resolve(__dirname, '../../../.env'), quiet: true });
+
 import { createApp } from './app';
 import { loadEnv } from './config/env';
 import { logger } from './config/logger';

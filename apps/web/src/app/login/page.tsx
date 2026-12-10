@@ -1,23 +1,32 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useMutation } from '@tanstack/react-query';
-import { loginSchema, toFieldErrors, type LoginInput } from '@devflow/shared';
+import { loginSchema, toFieldErrors } from '@devflow/shared';
+import { useAuth } from '@/components/auth/auth-provider';
 import { AuthCard } from '@/components/auth/auth-card';
 import { FormField } from '@/components/auth/form-field';
 import { Button } from '@/components/ui/button';
-import { ApiRequestError, apiPost } from '@/lib/api';
 import { describeAuthError } from '@/lib/auth-errors';
+import { loginRequest } from '@/lib/auth';
 
 export default function LoginPage() {
   const router = useRouter();
+  const { status, onSignedIn } = useAuth();
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
+  // Already signed in (e.g. opened /login in a second tab): go straight to the app.
+  useEffect(() => {
+    if (status === 'authenticated') router.replace('/dashboard');
+  }, [status, router]);
+
   const login = useMutation({
-    mutationFn: (input: LoginInput) => apiPost<unknown>('/auth/login', input),
-    // Session storage and the post-login destination are implemented in Phase 2.
-    onSuccess: () => router.push('/'),
+    mutationFn: loginRequest,
+    onSuccess: (session) => {
+      onSignedIn(session);
+      router.replace('/dashboard');
+    },
   });
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -58,7 +67,7 @@ export default function LoginPage() {
           autoComplete="current-password"
           error={fieldErrors.password}
         />
-        {login.error instanceof ApiRequestError && (
+        {login.error && (
           <p role="alert" className="text-destructive text-sm">
             {describeAuthError(login.error)}
           </p>

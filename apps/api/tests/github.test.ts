@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { decryptSecret } from '../src/common/token-crypto';
+import { signBody } from '../src/modules/webhooks/webhook.signature';
 import { createPrismaClient } from '../src/db/client';
 import { signState } from '../src/common/signed-state';
 import {
@@ -22,12 +23,20 @@ const env = testEnv({
 });
 
 // ───────────── a fake GitHub ─────────────
+interface HookBody {
+  events: string[];
+  config: { url: string; secret: string; content_type: string };
+}
+
 interface Fake {
   viewers: Map<string, { id: number; login: string }>; // token -> viewer
   repos: Record<string, { id: number; owner: string; name: string }>;
   commits: { sha: string; message: string }[];
   pulls: { number: number; title: string; head: string; updated: string; merged?: boolean }[];
   calls: { url: string; auth: string | null }[];
+  hooks: { id: number; owner: string; name: string; body: HookBody }[];
+  deletedHooks: number[];
+  hookMode: 'ok' | 'forbidden';
 }
 let fake: Fake;
 let tokenCounter = 0;
@@ -51,6 +60,17 @@ const fakeFetch: typeof fetch = async (input, init) => {
   }
   const token = auth?.replace('Bearer ', '') ?? '';
   const path = url.replace('https://api.github.com', '');
+  const hook = /^\/repos\/([^/]+)\/([^/]+)\/hooks(?:\/(\d+))?$/.exec(path);
+  if (hook && init?.method === 'POST') {
+    if (fake.hookMode === 'forbidden') return json({ message: 'Must have admin rights' }, 403);
+    const id = ++idCounter;
+    fake.hooks.push({ id, owner: hook[1]!, name: hook[2]!, body: JSON.parse(String(init.body)) });
+    return json({ id }, 201);
+  }
+  if (hook && init?.method === 'DELETE') {
+    fake.deletedHooks.push(Number(hook[3]));
+    return new Response(null, { status: 204 });
+  }
   if (path === '/user') {
     const v = fake.viewers.get(token.replace('tok-good-', ''));
     return v ? json(v) : json({ message: 'Bad credentials' }, 401);
@@ -134,7 +154,16 @@ async function connectGitHub(user: TestUser, login = `gh-${user.id.slice(0, 8)}`
 }
 
 beforeEach(() => {
-  fake = { viewers: new Map(), repos: {}, commits: [], pulls: [], calls: [] };
+  fake = {
+    viewers: new Map(),
+    repos: {},
+    commits: [],
+    pulls: [],
+    calls: [],
+    hooks: [],
+    deletedHooks: [],
+    hookMode: 'ok',
+  };
 });
 afterAll(async () => {
   await ghPrisma.$disconnect();
@@ -546,5 +575,148 @@ describe('syncing commits and pull requests into task links', () => {
     ).toBe(0);
     expect((await call('delete', `${t.base}/github`, t.manager)).status).toBe(404);
     expect((await call('post', `${t.base}/github/sync`, t.manager)).status).toBe(404);
+  });
+});
+
+describe('webhook registration', () => {
+  const publicEnv = testEnv({
+    TOKEN_ENCRYPTION_KEY: KEY,
+    GITHUB_CLIENT_ID: 'client-id-123',
+    GITHUB_CLIENT_SECRET: 'client-secret-xyz',
+    API_PUBLIC_URL: 'https://devflow.example.com',
+  });
+  const queued: string[] = [];
+  const publicApp = createApp(publicEnv, {
+    prisma: ghPrisma,
+    fetchFn: fakeFetch,
+    queue: { enqueueWebhook: async (id) => void queued.push(id) },
+  });
+  const pcall = (method: 'get' | 'post' | 'put' | 'delete', path: string, user: TestUser) =>
+    request(publicApp)[method](`/api/v1${path}`).set('Authorization', `Bearer ${user.token}`);
+
+  it('gives every repository its own encrypted secret, even without a public URL', async () => {
+    const a = await makeTeam();
+    const b = await makeTeam('OTH');
+    await connectGitHub(a.manager);
+    await connectGitHub(b.manager);
+    addRepo('acme', 'secret-a');
+    addRepo('acme', 'secret-b');
+    const ra = await call('put', `${a.base}/github`, a.manager).send({
+      owner: 'acme',
+      name: 'secret-a',
+    });
+    await call('put', `${b.base}/github`, b.manager).send({ owner: 'acme', name: 'secret-b' });
+
+    // Local development: GitHub cannot reach localhost, so no hook is registered.
+    expect(ra.body.data.repository.webhook).toMatchObject({
+      registered: false,
+      publicUrlConfigured: false,
+    });
+    expect(fake.hooks).toHaveLength(0);
+
+    const rows = await prisma.gitHubRepository.findMany({
+      where: { projectId: { in: [a.project.id, b.project.id] } },
+    });
+    const secrets = rows.map((r) => decryptSecret(r.webhookSecretEnc!, KEY));
+    expect(new Set(secrets).size).toBe(2);
+    expect(secrets.every((x) => x.length === 64)).toBe(true);
+    expect(JSON.stringify(ra.body)).not.toContain(secrets[0]!);
+  });
+
+  it('refuses to register while the server URL is not public', async () => {
+    const t = await makeTeam();
+    await connectGitHub(t.manager);
+    addRepo('acme', 'local');
+    await call('put', `${t.base}/github`, t.manager).send({ owner: 'acme', name: 'local' });
+    const res = await call('post', `${t.base}/github/webhook`, t.manager);
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('WEBHOOK_URL_NOT_PUBLIC');
+    expect(fake.hooks).toHaveLength(0);
+  });
+
+  it('registers the hook at connect time and the secret GitHub got really verifies deliveries', async () => {
+    const t = await makeTeam();
+    await connectGitHub(t.manager);
+    addRepo('acme', 'live');
+    const res = await pcall('put', `${t.base}/github`, t.manager).send({
+      owner: 'acme',
+      name: 'live',
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.data.repository.webhook).toMatchObject({
+      registered: true,
+      publicUrlConfigured: true,
+    });
+
+    const row = await prisma.gitHubRepository.findFirstOrThrow({
+      where: { projectId: t.project.id },
+    });
+    expect(fake.hooks).toHaveLength(1);
+    const hook = fake.hooks[0]!;
+    expect(hook.body.config.url).toBe(
+      `https://devflow.example.com/api/v1/webhooks/github/${row.id}`,
+    );
+    expect(hook.body.config.content_type).toBe('json');
+    expect(hook.body.events).toEqual(['push', 'pull_request', 'pull_request_review']);
+    expect(row.webhookId).toBe(BigInt(hook.id));
+    // The plaintext secret sent to GitHub is exactly what we stored (encrypted).
+    expect(decryptSecret(row.webhookSecretEnc!, KEY)).toBe(hook.body.config.secret);
+
+    // And a delivery signed with it is accepted by the receiver.
+    const body = JSON.stringify({ zen: 'hello', repository: { id: Number(row.githubRepoId) } });
+    const delivered = await request(publicApp)
+      .post(new URL(hook.body.config.url).pathname)
+      .set('Content-Type', 'application/json')
+      .set('X-Hub-Signature-256', signBody(body, hook.body.config.secret))
+      .set('X-GitHub-Event', 'ping')
+      .set('X-GitHub-Delivery', crypto.randomUUID())
+      .send(body);
+    expect(delivered.status).toBe(202);
+    expect(queued).toHaveLength(1);
+  });
+
+  it('still connects when GitHub refuses the hook, and says why on an explicit retry', async () => {
+    const t = await makeTeam();
+    await connectGitHub(t.manager);
+    addRepo('acme', 'no-admin');
+    fake.hookMode = 'forbidden';
+    const res = await pcall('put', `${t.base}/github`, t.manager).send({
+      owner: 'acme',
+      name: 'no-admin',
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.data.repository.webhook.registered).toBe(false);
+
+    const retry = await pcall('post', `${t.base}/github/webhook`, t.manager);
+    expect(retry.status).toBe(403);
+    expect(retry.body.error.code).toBe('GITHUB_FORBIDDEN');
+
+    fake.hookMode = 'ok';
+    const ok = await pcall('post', `${t.base}/github/webhook`, t.manager);
+    expect(ok.status).toBe(200);
+    expect(ok.body.data.repository.webhook.registered).toBe(true);
+  });
+
+  it('replaces the old hook when registering again, and only managers may', async () => {
+    const t = await makeTeam();
+    await connectGitHub(t.manager);
+    addRepo('acme', 'again');
+    await pcall('put', `${t.base}/github`, t.manager).send({ owner: 'acme', name: 'again' });
+    const first = fake.hooks[0]!;
+    expect((await pcall('post', `${t.base}/github/webhook`, t.dev)).status).toBe(403);
+    await pcall('post', `${t.base}/github/webhook`, t.manager);
+    expect(fake.deletedHooks).toEqual([first.id]);
+    expect(fake.hooks).toHaveLength(2);
+    expect(fake.hooks[1]!.body.config.secret).not.toBe(first.body.config.secret);
+  });
+
+  it('removes the hook from GitHub when the repository is unlinked', async () => {
+    const t = await makeTeam();
+    await connectGitHub(t.manager);
+    addRepo('acme', 'unlink');
+    await pcall('put', `${t.base}/github`, t.manager).send({ owner: 'acme', name: 'unlink' });
+    const hookId = fake.hooks[0]!.id;
+    expect((await pcall('delete', `${t.base}/github`, t.manager)).status).toBe(200);
+    expect(fake.deletedHooks).toEqual([hookId]);
   });
 });

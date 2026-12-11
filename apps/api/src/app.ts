@@ -11,6 +11,8 @@ import { logger } from './config/logger';
 import type { PrismaClient } from './generated/prisma/client';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { createGitHubRouter } from './modules/github/github.routes';
+import { disabledQueue, type JobQueue } from './modules/webhooks/job-queue';
+import { createWebhookRouter } from './modules/webhooks/webhook.routes';
 import { healthRouter } from './modules/health/health.routes';
 import { createProjectRouter } from './modules/projects/project.routes';
 import { createWorkspaceRouter } from './modules/workspaces/workspace.routes';
@@ -19,6 +21,8 @@ export interface AppDeps {
   prisma: PrismaClient;
   /** Replaces the global `fetch` for calls to GitHub. Only tests set this. */
   fetchFn?: typeof fetch;
+  /** Where received webhooks are queued for processing. Defaults to "none configured". */
+  queue?: JobQueue;
 }
 
 /** Builds the Express app without listening, so tests can use it directly with Supertest. */
@@ -46,8 +50,12 @@ export function createApp(env: Env, deps: AppDeps): Express {
 
   app.use(helmet());
   app.use(cors({ origin: env.FRONTEND_ORIGIN, credentials: true }));
-  // NOTE: the GitHub webhook route (Phase 6) must be mounted BEFORE this with express.raw(),
-  // because HMAC verification needs the exact raw bytes.
+  // The GitHub webhook route needs the RAW body (its signature covers the exact bytes), so it must
+  // be mounted BEFORE express.json(). Moving it below would silently break signature checks.
+  app.use(
+    '/api/v1',
+    createWebhookRouter({ prisma: deps.prisma, env, queue: deps.queue ?? disabledQueue }),
+  );
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 

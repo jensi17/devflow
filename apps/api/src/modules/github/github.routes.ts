@@ -29,7 +29,7 @@ export function createGitHubRouter(deps: {
   const { prisma, env, fetchFn } = deps;
   const data = new GitHubDataRepository(prisma);
   const accounts = new GitHubAccountService(data, env, fetchFn);
-  const c = new GitHubController(accounts, new GitHubRepoService(data, accounts), env);
+  const c = new GitHubController(accounts, new GitHubRepoService(data, accounts, env), env);
   const auth = authenticate(env);
   const inProject = (minimum: WorkspaceRole) => [
     auth,
@@ -53,6 +53,7 @@ export function createGitHubRouter(deps: {
     c.connectRepository,
   );
   router.delete(`${P}/github`, ...inProject('MANAGER'), c.disconnectRepository);
+  router.post(`${P}/github/webhook`, ...inProject('MANAGER'), c.registerWebhook);
   router.post(`${P}/github/sync`, ...inProject('MANAGER'), c.sync);
   router.get(`${P}/tasks/:taskId/github`, ...inProject('DEVELOPER'), c.taskLinks);
 

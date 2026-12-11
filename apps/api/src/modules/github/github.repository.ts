@@ -1,5 +1,11 @@
 import type { GitHubAccount, GitHubRepository, PrismaClient } from '../../generated/prisma/client';
 import type { GitHubCommitInfo, GitHubPullInfo, GitHubRepoInfo } from './github.client';
+import type { TaskStatus } from '../../generated/prisma/enums';
+import { computeReviewStatus, type ReviewState } from '../webhooks/review-status';
+
+/** What is searched for task keys in a pull request. */
+export const pullText = (p: Pick<GitHubPullInfo, 'title' | 'headBranch' | 'body'>) =>
+  `${p.title} ${p.headBranch} ${p.body ?? ''}`;
 
 /** All GitHub-related database access. Nothing outside this file touches Prisma for these tables. */
 export class GitHubDataRepository {
@@ -41,16 +47,31 @@ export class GitHubDataRepository {
     return this.prisma.gitHubRepository.findFirst({ where: { projectId } });
   }
 
+  /** A repository with the project fields the webhook worker needs. */
+  findRepositoryWithProject(id: string) {
+    return this.prisma.gitHubRepository.findUnique({
+      where: { id },
+      include: {
+        project: { select: { id: true, key: true, onPrMergedStatus: true, deletedAt: true } },
+      },
+    });
+  }
+
   findRepositoryByGitHubId(githubRepoId: number): Promise<GitHubRepository | null> {
     return this.prisma.gitHubRepository.findUnique({
       where: { githubRepoId: BigInt(githubRepoId) },
     });
   }
 
-  createRepository(projectId: string, repo: GitHubRepoInfo): Promise<GitHubRepository> {
+  createRepository(
+    projectId: string,
+    repo: GitHubRepoInfo,
+    webhookSecretEnc: string | null = null,
+  ): Promise<GitHubRepository> {
     return this.prisma.gitHubRepository.create({
       data: {
         projectId,
+        webhookSecretEnc,
         githubRepoId: BigInt(repo.id),
         owner: repo.owner,
         name: repo.name,
@@ -63,6 +84,30 @@ export class GitHubDataRepository {
   async deleteRepository(id: string): Promise<void> {
     // Commits, pull requests and links cascade with the repository.
     await this.prisma.gitHubRepository.delete({ where: { id } });
+  }
+
+  async setWebhook(id: string, webhookId: number | null, secretEnc?: string): Promise<void> {
+    await this.prisma.gitHubRepository.update({
+      where: { id },
+      data: {
+        webhookId: webhookId === null ? null : BigInt(webhookId),
+        ...(secretEnc ? { webhookSecretEnc: secretEnc } : {}),
+      },
+    });
+  }
+
+  /** How the webhook pipeline is doing for one repository. */
+  async webhookHealth(repositoryId: string) {
+    const [failed, pending, last] = await Promise.all([
+      this.prisma.gitHubWebhookEvent.count({ where: { repositoryId, status: 'FAILED' } }),
+      this.prisma.gitHubWebhookEvent.count({ where: { repositoryId, status: 'RECEIVED' } }),
+      this.prisma.gitHubWebhookEvent.findFirst({
+        where: { repositoryId },
+        orderBy: { receivedAt: 'desc' },
+        select: { receivedAt: true },
+      }),
+    ]);
+    return { failed, pending, lastEventAt: last?.receivedAt ?? null };
   }
 
   async counts(repositoryId: string): Promise<{ commits: number; pullRequests: number }> {
@@ -88,7 +133,7 @@ export class GitHubDataRepository {
     commits: GitHubCommitInfo[];
     pulls: GitHubPullInfo[];
     refsFor: (text: string) => number[];
-  }): Promise<{ linksCreated: number }> {
+  }): Promise<{ linksCreated: number; newlyMerged: number[] }> {
     const { repositoryId, projectId, commits, pulls, refsFor } = input;
     return this.prisma.$transaction(async (tx) => {
       // Commits never change, so existing ones are skipped.
@@ -101,6 +146,7 @@ export class GitHubDataRepository {
           authorLogin: c.authorLogin,
           url: c.url,
           committedAt: new Date(c.committedAt),
+          branch: c.branch ?? null,
         })),
         skipDuplicates: true,
       });
@@ -109,9 +155,11 @@ export class GitHubDataRepository {
       // answer arriving late (or this sync racing a webhook later) cannot roll a PR back.
       const existing = await tx.gitHubPullRequest.findMany({
         where: { repositoryId, number: { in: pulls.map((p) => p.number) } },
-        select: { id: true, number: true, githubUpdatedAt: true },
+        select: { id: true, number: true, githubUpdatedAt: true, state: true },
       });
       const byNumber = new Map(existing.map((e) => [e.number, e]));
+      // PRs that became MERGED because of THIS write (not ones already stored as merged).
+      const newlyMerged: number[] = [];
       for (const p of pulls) {
         const fields = {
           title: p.title,
@@ -128,16 +176,18 @@ export class GitHubDataRepository {
           await tx.gitHubPullRequest.create({
             data: { repositoryId, number: p.number, ...fields },
           });
+          if (p.state === 'MERGED') newlyMerged.push(p.number);
         } else if (row.githubUpdatedAt < fields.githubUpdatedAt) {
           await tx.gitHubPullRequest.update({ where: { id: row.id }, data: fields });
+          if (p.state === 'MERGED' && row.state !== 'MERGED') newlyMerged.push(p.number);
         }
       }
 
       // Link by task number, only to live tasks of this project (other projects are never touched).
       const wanted = new Set<number>();
       for (const c of commits) refsFor(c.message).forEach((n) => wanted.add(n));
-      for (const p of pulls) refsFor(`${p.title} ${p.headBranch}`).forEach((n) => wanted.add(n));
-      if (wanted.size === 0) return { linksCreated: 0 };
+      for (const p of pulls) refsFor(pullText(p)).forEach((n) => wanted.add(n));
+      if (wanted.size === 0) return { linksCreated: 0, newlyMerged };
 
       const tasks = await tx.task.findMany({
         where: { projectId, deletedAt: null, number: { in: [...wanted] } },
@@ -166,13 +216,111 @@ export class GitHubDataRepository {
       }
       for (const p of pulls) {
         const id = prId.get(p.number);
-        for (const n of refsFor(`${p.title} ${p.headBranch}`)) {
+        for (const n of refsFor(pullText(p))) {
           const taskId = taskByNumber.get(n);
           if (id && taskId) links.push({ taskId, pullRequestId: id });
         }
       }
       const created = await tx.taskGitHubLink.createMany({ data: links, skipDuplicates: true });
-      return { linksCreated: created.count };
+      return { linksCreated: created.count, newlyMerged };
+    });
+  }
+
+  // ───── reviews ─────
+
+  /** Stores one review and recomputes the pull request's overall review status from all of them. */
+  async applyReview(input: {
+    repositoryId: string;
+    prNumber: number;
+    review: { id: number; state: ReviewState; reviewer: string; submittedAt: Date };
+    dismissed: boolean;
+  }): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const pr = await tx.gitHubPullRequest.findUnique({
+        where: {
+          repositoryId_number: { repositoryId: input.repositoryId, number: input.prNumber },
+        },
+        select: { id: true },
+      });
+      if (!pr) return;
+      const githubReviewId = BigInt(input.review.id);
+      if (input.dismissed) {
+        await tx.gitHubPullRequestReview.deleteMany({ where: { githubReviewId } });
+      } else {
+        const data = {
+          state: input.review.state,
+          reviewerLogin: input.review.reviewer,
+          submittedAt: input.review.submittedAt,
+        };
+        await tx.gitHubPullRequestReview.upsert({
+          where: { githubReviewId },
+          create: { pullRequestId: pr.id, githubReviewId, ...data },
+          update: data,
+        });
+      }
+      const all = await tx.gitHubPullRequestReview.findMany({
+        where: { pullRequestId: pr.id },
+        select: { state: true, reviewerLogin: true, submittedAt: true },
+      });
+      await tx.gitHubPullRequest.update({
+        where: { id: pr.id },
+        data: { reviewStatus: computeReviewStatus(all) },
+      });
+    });
+  }
+
+  // ───── the "when a PR is merged" rule ─────
+
+  /**
+   * Moves the tasks linked to a merged PR to `target`, as a system action (no actor).
+   * Tasks already in the target column, or already DONE, are left alone: automation never
+   * reopens finished work. Cards go to the bottom of the target column.
+   * Returns how many tasks moved.
+   */
+  async moveLinkedTasks(input: {
+    projectId: string;
+    repositoryId: string;
+    prNumber: number;
+    target: TaskStatus;
+  }): Promise<number> {
+    return this.prisma.$transaction(async (tx) => {
+      // Same lock the board uses, so this cannot interleave with a user's drag.
+      await tx.$queryRaw`SELECT id FROM "Project" WHERE id = ${input.projectId}::uuid FOR UPDATE`;
+      const links = await tx.taskGitHubLink.findMany({
+        where: {
+          pullRequest: { repositoryId: input.repositoryId, number: input.prNumber },
+          task: {
+            deletedAt: null,
+            projectId: input.projectId,
+            status: { notIn: [input.target, 'DONE'] },
+          },
+        },
+        select: { task: { select: { id: true, status: true } } },
+      });
+      if (links.length === 0) return 0;
+      const last = await tx.task.aggregate({
+        where: { projectId: input.projectId, status: input.target, deletedAt: null },
+        _max: { position: true },
+      });
+      let position = (last._max.position ?? 0) + 1024;
+      for (const { task } of links) {
+        await tx.task.update({ where: { id: task.id }, data: { status: input.target, position } });
+        await tx.taskActivity.create({
+          data: {
+            taskId: task.id,
+            actorId: null,
+            type: 'STATUS_CHANGED',
+            meta: {
+              from: task.status,
+              to: input.target,
+              via: 'github_pull_request',
+              pullRequest: input.prNumber,
+            },
+          },
+        });
+        position += 1024;
+      }
+      return links.length;
     });
   }
 

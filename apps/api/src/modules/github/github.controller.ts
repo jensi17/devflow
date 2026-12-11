@@ -70,8 +70,13 @@ export class GitHubController {
   };
 
   disconnectRepository: RequestHandler = async (req, res) => {
-    await this.repos.disconnect(req.project!);
+    await this.repos.disconnect(req.project!, req.user!.id);
     res.json(ok(null, 'Repository disconnected'));
+  };
+
+  registerWebhook: RequestHandler = async (req, res) => {
+    const repository = await this.repos.registerWebhook(req.project!, req.user!.id);
+    res.json(ok({ repository }, 'Webhook registered'));
   };
 
   sync: RequestHandler = async (req, res) => {

@@ -70,18 +70,19 @@ Project and task endpoints are all under `/workspaces/:workspaceId/projects` (sh
 
 GitHub endpoints (see `docs/GITHUB_INTEGRATION.md`). `/p` is `/workspaces/:workspaceId/projects/:projectId`. The first group is about your own account and needs only a Bearer token.
 
-| Method | Path                      | Min role  | Purpose                                                  |
-| ------ | ------------------------- | --------- | -------------------------------------------------------- |
-| GET    | `/github/status`          | any user  | Configured? Connected? Your GitHub login                 |
-| POST   | `/github/connect`         | any user  | Returns the GitHub authorise URL, sets the state cookie  |
-| GET    | `/github/callback`        | (browser) | OAuth redirect target; always redirects to the frontend  |
-| DELETE | `/github/connection`      | any user  | Delete your stored token                                 |
-| GET    | `/github/repos`           | any user  | Repositories your GitHub account can access              |
-| GET    | `/p/github`               | Developer | The project's repository, or `null`                      |
-| PUT    | `/p/github`               | Manager   | Link a repository `{ owner, name }` and run a first sync |
-| DELETE | `/p/github`               | Manager   | Unlink (removes its commits, PRs and links)              |
-| POST   | `/p/github/sync`          | Manager   | Re-sync; idempotent                                      |
-| GET    | `/p/tasks/:taskId/github` | Developer | Commits and PRs linked to a task                         |
+| Method | Path                      | Min role  | Purpose                                                                    |
+| ------ | ------------------------- | --------- | -------------------------------------------------------------------------- |
+| GET    | `/github/status`          | any user  | Configured? Connected? Your GitHub login                                   |
+| POST   | `/github/connect`         | any user  | Returns the GitHub authorise URL, sets the state cookie                    |
+| GET    | `/github/callback`        | (browser) | OAuth redirect target; always redirects to the frontend                    |
+| DELETE | `/github/connection`      | any user  | Delete your stored token                                                   |
+| GET    | `/github/repos`           | any user  | Repositories your GitHub account can access                                |
+| GET    | `/p/github`               | Developer | The project's repository, or `null`                                        |
+| PUT    | `/p/github`               | Manager   | Link a repository `{ owner, name }` and run a first sync                   |
+| DELETE | `/p/github`               | Manager   | Unlink (removes its commits, PRs and links)                                |
+| POST   | `/p/github/sync`          | Manager   | Re-sync; idempotent                                                        |
+| POST   | `/p/github/webhook`       | Manager   | (Re)register the GitHub webhook; 409 `WEBHOOK_URL_NOT_PUBLIC` on localhost |
+| GET    | `/p/tasks/:taskId/github` | Developer | Commits and PRs linked to a task                                           |
 
 ## Error codes
 
@@ -107,3 +108,18 @@ GitHub endpoints (see `docs/GITHUB_INTEGRATION.md`). `/p` is `/workspaces/:works
 | 409    | `REPOSITORY_ALREADY_CONNECTED` / `REPOSITORY_IN_USE` / `REPOSITORY_CONFLICT` | Project has a repo / repo used elsewhere / lost a race      |
 | 429    | `GITHUB_RATE_LIMITED`                                                        | GitHub throttled the request                                |
 | 502    | `GITHUB_UNAVAILABLE`                                                         | GitHub unreachable or erroring                              |
+
+## Webhook receiver (Phase 6)
+
+`POST /api/v1/webhooks/github/:repositoryId`, called by GitHub only. Headers `X-Hub-Signature-256`, `X-GitHub-Event`, `X-GitHub-Delivery`; body is raw JSON.
+
+| Status | Code                     | Meaning                                                                |
+| ------ | ------------------------ | ---------------------------------------------------------------------- |
+| 202    |                          | Saved and queued                                                       |
+| 200    |                          | Already received (same delivery id)                                    |
+| 400    | `BAD_WEBHOOK`            | Missing headers or invalid JSON                                        |
+| 401    | `INVALID_SIGNATURE`      | Unknown repository, no secret or wrong signature (same answer for all) |
+| 415    | `UNSUPPORTED_MEDIA_TYPE` | Not `application/json`                                                 |
+| 503    | `GITHUB_NOT_CONFIGURED`  | No `TOKEN_ENCRYPTION_KEY`                                              |
+
+New GitHub error codes: `GITHUB_FORBIDDEN` (403, e.g. no admin rights to create a hook), `GITHUB_REJECTED` (422). Repository DTOs now include `webhook: { registered, publicUrlConfigured, pendingEvents, failedEvents, lastEventAt }`.

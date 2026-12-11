@@ -68,22 +68,42 @@ Project and task endpoints are all under `/workspaces/:workspaceId/projects` (sh
 | DELETE | `/p/:projectId/comments/:commentId`    | Developer | Delete (author or manager)                          |
 | GET    | `/p/:projectId/tasks/:taskId/activity` | Developer | Task history                                        |
 
+GitHub endpoints (see `docs/GITHUB_INTEGRATION.md`). `/p` is `/workspaces/:workspaceId/projects/:projectId`. The first group is about your own account and needs only a Bearer token.
+
+| Method | Path                      | Min role  | Purpose                                                  |
+| ------ | ------------------------- | --------- | -------------------------------------------------------- |
+| GET    | `/github/status`          | any user  | Configured? Connected? Your GitHub login                 |
+| POST   | `/github/connect`         | any user  | Returns the GitHub authorise URL, sets the state cookie  |
+| GET    | `/github/callback`        | (browser) | OAuth redirect target; always redirects to the frontend  |
+| DELETE | `/github/connection`      | any user  | Delete your stored token                                 |
+| GET    | `/github/repos`           | any user  | Repositories your GitHub account can access              |
+| GET    | `/p/github`               | Developer | The project's repository, or `null`                      |
+| PUT    | `/p/github`               | Manager   | Link a repository `{ owner, name }` and run a first sync |
+| DELETE | `/p/github`               | Manager   | Unlink (removes its commits, PRs and links)              |
+| POST   | `/p/github/sync`          | Manager   | Re-sync; idempotent                                      |
+| GET    | `/p/tasks/:taskId/github` | Developer | Commits and PRs linked to a task                         |
+
 ## Error codes
 
-| Status | Code                              | Meaning                                                     |
-| ------ | --------------------------------- | ----------------------------------------------------------- |
-| 400    | `VALIDATION_ERROR`                | Body failed validation; see `error.fields`                  |
-| 401    | `UNAUTHENTICATED`                 | No or malformed `Authorization` header                      |
-| 401    | `INVALID_TOKEN` / `TOKEN_EXPIRED` | Bad signature or expired access token                       |
-| 401    | `INVALID_CREDENTIALS`             | Wrong email or password (same answer for both)              |
-| 401    | `INVALID_REFRESH_TOKEN`           | Refresh token unknown, expired, revoked or reused           |
-| 403    | `CSRF_CHECK_FAILED`               | Missing `X-DevFlow-Client` header                           |
-| 403    | `FORBIDDEN`                       | Authenticated but role too low                              |
-| 404    | `NOT_FOUND`                       | Unknown route, or a resource the caller may not know exists |
-| 400    | `INVALID_INVITATION`              | Invitation unknown, expired, revoked, used or not for you   |
-| 409    | `EMAIL_TAKEN`                     | Email already registered                                    |
-| 409    | `LAST_ADMIN`                      | Would leave a workspace without an admin                    |
-| 409    | `ALREADY_MEMBER`                  | You already belong to that workspace                        |
-| 413    | `PAYLOAD_TOO_LARGE`               | Body over 100 KB                                            |
-| 429    | `RATE_LIMITED`                    | Too many attempts                                           |
-| 500    | `INTERNAL_ERROR`                  | Unexpected; details are logged, never returned              |
+| Status | Code                                                                         | Meaning                                                     |
+| ------ | ---------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| 400    | `VALIDATION_ERROR`                                                           | Body failed validation; see `error.fields`                  |
+| 401    | `UNAUTHENTICATED`                                                            | No or malformed `Authorization` header                      |
+| 401    | `INVALID_TOKEN` / `TOKEN_EXPIRED`                                            | Bad signature or expired access token                       |
+| 401    | `INVALID_CREDENTIALS`                                                        | Wrong email or password (same answer for both)              |
+| 401    | `INVALID_REFRESH_TOKEN`                                                      | Refresh token unknown, expired, revoked or reused           |
+| 403    | `CSRF_CHECK_FAILED`                                                          | Missing `X-DevFlow-Client` header                           |
+| 403    | `FORBIDDEN`                                                                  | Authenticated but role too low                              |
+| 404    | `NOT_FOUND`                                                                  | Unknown route, or a resource the caller may not know exists |
+| 400    | `INVALID_INVITATION`                                                         | Invitation unknown, expired, revoked, used or not for you   |
+| 409    | `EMAIL_TAKEN`                                                                | Email already registered                                    |
+| 409    | `LAST_ADMIN`                                                                 | Would leave a workspace without an admin                    |
+| 409    | `ALREADY_MEMBER`                                                             | You already belong to that workspace                        |
+| 413    | `PAYLOAD_TOO_LARGE`                                                          | Body over 100 KB                                            |
+| 429    | `RATE_LIMITED`                                                               | Too many attempts                                           |
+| 500    | `INTERNAL_ERROR`                                                             | Unexpected; details are logged, never returned              |
+| 503    | `GITHUB_NOT_CONFIGURED`                                                      | Server has no GitHub OAuth credentials or encryption key    |
+| 409    | `GITHUB_NOT_CONNECTED` / `GITHUB_TOKEN_INVALID`                              | Caller has no usable GitHub connection                      |
+| 409    | `REPOSITORY_ALREADY_CONNECTED` / `REPOSITORY_IN_USE` / `REPOSITORY_CONFLICT` | Project has a repo / repo used elsewhere / lost a race      |
+| 429    | `GITHUB_RATE_LIMITED`                                                        | GitHub throttled the request                                |
+| 502    | `GITHUB_UNAVAILABLE`                                                         | GitHub unreachable or erroring                              |

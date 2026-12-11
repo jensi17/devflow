@@ -188,6 +188,12 @@ export class WorkspaceRepository {
       }
 
       // ProjectMember rows for this person are removed by the composite foreign key's cascade.
+      // Task assignees are not covered by a foreign key to ProjectMember (see docs/PROJECTS.md),
+      // so unassign their tasks here, in the same transaction.
+      await tx.task.updateMany({
+        where: { assigneeId: args.targetUserId, project: { workspaceId: args.workspaceId } },
+        data: { assigneeId: null },
+      });
       await tx.workspaceMember.delete({ where: { id: target.id } });
       await tx.activityLog.create({
         data: {

@@ -1,10 +1,19 @@
 import {
   acceptInvitationSchema,
+  addProjectMemberSchema,
+  commentSchema,
   createInvitationSchema,
+  createLabelSchema,
+  createProjectSchema,
+  createTaskSchema,
   createWorkspaceSchema,
   loginSchema,
+  moveTaskSchema,
   registerSchema,
+  TASK_STATUSES,
   updateMemberRoleSchema,
+  updateProjectSchema,
+  updateTaskSchema,
   updateWorkspaceSchema,
 } from '@devflow/shared';
 import { z } from 'zod';
@@ -210,11 +219,249 @@ const workspacePaths = {
   },
 };
 
+/** One documented operation. `minRole` is shown in the summary so the table stays honest. */
+const op = (args: {
+  tag: string;
+  summary: string;
+  minRole: string;
+  params?: string[];
+  schema?: z.ZodType;
+  ok?: string;
+  errors?: Record<string, string>;
+}) => ({
+  tags: [args.tag],
+  summary: `${args.summary} (${args.minRole})`,
+  security: bearer,
+  parameters: [workspaceIdParam, ...(args.params ?? []).map(idParam)],
+  ...(args.schema ? { requestBody: body(args.schema) } : {}),
+  responses: {
+    [args.ok ?? '200']: okResponse('Success'),
+    ...Object.fromEntries(
+      Object.entries(args.errors ?? {}).map(([code, text]) => [code, errorResponse(text)]),
+    ),
+    '401': UNAUTH,
+    '404': NOT_MEMBER,
+  },
+});
+
+const MEMBER_ONLY = 'DEVELOPER: any project member';
+const PROJECT_404 = 'NOT_FOUND: no such project, or you may not see it (same answer)';
+
+const projectPaths = {
+  '/workspaces/{workspaceId}/projects': {
+    post: op({
+      tag: 'Projects',
+      summary: 'Create a project',
+      minRole: 'MANAGER',
+      schema: createProjectSchema,
+      ok: '201',
+      errors: {
+        '403': 'FORBIDDEN',
+        '409': 'KEY_TAKEN (keys are unique per workspace, never reused)',
+      },
+    }),
+    get: op({
+      tag: 'Projects',
+      summary: 'List projects you can see (developers: only projects they belong to)',
+      minRole: 'DEVELOPER',
+    }),
+  },
+  '/workspaces/{workspaceId}/projects/{projectId}': {
+    get: op({
+      tag: 'Projects',
+      summary: 'Get a project',
+      minRole: MEMBER_ONLY,
+      params: ['projectId'],
+      errors: { '404': PROJECT_404 },
+    }),
+    patch: op({
+      tag: 'Projects',
+      summary: 'Update name, description or the merged-PR rule (key cannot change)',
+      minRole: 'MANAGER',
+      params: ['projectId'],
+      schema: updateProjectSchema,
+      errors: { '403': 'FORBIDDEN' },
+    }),
+    delete: op({
+      tag: 'Projects',
+      summary: 'Soft-delete a project',
+      minRole: 'MANAGER',
+      params: ['projectId'],
+      errors: { '403': 'FORBIDDEN' },
+    }),
+  },
+  '/workspaces/{workspaceId}/projects/{projectId}/members': {
+    get: op({
+      tag: 'Projects',
+      summary: 'List project members',
+      minRole: MEMBER_ONLY,
+      params: ['projectId'],
+    }),
+    post: op({
+      tag: 'Projects',
+      summary: 'Add a workspace member to the project',
+      minRole: 'MANAGER',
+      params: ['projectId'],
+      schema: addProjectMemberSchema,
+      ok: '201',
+      errors: { '403': 'FORBIDDEN', '409': 'ALREADY_MEMBER' },
+    }),
+  },
+  '/workspaces/{workspaceId}/projects/{projectId}/members/{userId}': {
+    delete: op({
+      tag: 'Projects',
+      summary: 'Remove a member (their tasks in the project become unassigned)',
+      minRole: 'MANAGER',
+      params: ['projectId', 'userId'],
+      errors: { '403': 'FORBIDDEN' },
+    }),
+  },
+  '/workspaces/{workspaceId}/projects/{projectId}/labels': {
+    get: op({
+      tag: 'Projects',
+      summary: 'List labels',
+      minRole: MEMBER_ONLY,
+      params: ['projectId'],
+    }),
+    post: op({
+      tag: 'Projects',
+      summary: 'Create a label',
+      minRole: 'MANAGER',
+      params: ['projectId'],
+      schema: createLabelSchema,
+      ok: '201',
+      errors: { '403': 'FORBIDDEN', '409': 'LABEL_EXISTS' },
+    }),
+  },
+  '/workspaces/{workspaceId}/projects/{projectId}/labels/{labelId}': {
+    delete: op({
+      tag: 'Projects',
+      summary: 'Delete a label',
+      minRole: 'MANAGER',
+      params: ['projectId', 'labelId'],
+      errors: { '403': 'FORBIDDEN' },
+    }),
+  },
+  '/workspaces/{workspaceId}/projects/{projectId}/tasks': {
+    get: {
+      ...op({
+        tag: 'Tasks',
+        summary: 'List tasks, ordered by column then position (max 500)',
+        minRole: MEMBER_ONLY,
+        params: ['projectId'],
+        errors: { '400': 'VALIDATION_ERROR (bad filter)' },
+      }),
+      parameters: [
+        workspaceIdParam,
+        idParam('projectId'),
+        { name: 'status', in: 'query', schema: { type: 'string', enum: [...TASK_STATUSES] } },
+        { name: 'assigneeId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        {
+          name: 'q',
+          in: 'query',
+          description: 'Case-insensitive title search',
+          schema: { type: 'string' },
+        },
+      ],
+    },
+    post: op({
+      tag: 'Tasks',
+      summary: 'Create a task; it gets the next number (e.g. DEV-12)',
+      minRole: MEMBER_ONLY,
+      params: ['projectId'],
+      schema: createTaskSchema,
+      ok: '201',
+      errors: {
+        '400': 'VALIDATION_ERROR | ASSIGNEE_NOT_IN_PROJECT | INVALID_LABEL',
+        '403': 'FORBIDDEN (developers may only assign to themselves)',
+      },
+    }),
+  },
+  '/workspaces/{workspaceId}/projects/{projectId}/tasks/{taskId}': {
+    get: op({
+      tag: 'Tasks',
+      summary: 'Get a task',
+      minRole: MEMBER_ONLY,
+      params: ['projectId', 'taskId'],
+    }),
+    patch: op({
+      tag: 'Tasks',
+      summary:
+        'Update fields. Developers: only tasks they created, are assigned, or unassigned ones',
+      minRole: MEMBER_ONLY,
+      params: ['projectId', 'taskId'],
+      schema: updateTaskSchema,
+      errors: {
+        '400': 'VALIDATION_ERROR | ASSIGNEE_NOT_IN_PROJECT | INVALID_LABEL',
+        '403': 'FORBIDDEN',
+      },
+    }),
+    delete: op({
+      tag: 'Tasks',
+      summary: 'Soft-delete a task (managers, or the creator)',
+      minRole: MEMBER_ONLY,
+      params: ['projectId', 'taskId'],
+      errors: { '403': 'FORBIDDEN' },
+    }),
+  },
+  '/workspaces/{workspaceId}/projects/{projectId}/tasks/{taskId}/move': {
+    post: op({
+      tag: 'Tasks',
+      summary: 'Move a card to a column and position (drag and drop)',
+      minRole: MEMBER_ONLY,
+      params: ['projectId', 'taskId'],
+      schema: moveTaskSchema,
+      errors: { '400': 'INVALID_POSITION', '403': 'FORBIDDEN' },
+    }),
+  },
+  '/workspaces/{workspaceId}/projects/{projectId}/tasks/{taskId}/comments': {
+    get: op({
+      tag: 'Tasks',
+      summary: 'List comments',
+      minRole: MEMBER_ONLY,
+      params: ['projectId', 'taskId'],
+    }),
+    post: op({
+      tag: 'Tasks',
+      summary: 'Add a comment',
+      minRole: MEMBER_ONLY,
+      params: ['projectId', 'taskId'],
+      schema: commentSchema,
+      ok: '201',
+    }),
+  },
+  '/workspaces/{workspaceId}/projects/{projectId}/tasks/{taskId}/comments/{commentId}': {
+    patch: op({
+      tag: 'Tasks',
+      summary: 'Edit a comment (author only)',
+      minRole: MEMBER_ONLY,
+      params: ['projectId', 'taskId', 'commentId'],
+      schema: commentSchema,
+      errors: { '403': 'FORBIDDEN' },
+    }),
+    delete: op({
+      tag: 'Tasks',
+      summary: 'Delete a comment (author, or a manager/admin)',
+      minRole: MEMBER_ONLY,
+      params: ['projectId', 'taskId', 'commentId'],
+      errors: { '403': 'FORBIDDEN' },
+    }),
+  },
+  '/workspaces/{workspaceId}/projects/{projectId}/tasks/{taskId}/activity': {
+    get: op({
+      tag: 'Tasks',
+      summary: 'Task history, newest first',
+      minRole: MEMBER_ONLY,
+      params: ['projectId', 'taskId'],
+    }),
+  },
+};
+
 export const openApiSpec = {
   openapi: '3.0.3',
   info: {
     title: 'DevFlow API',
-    version: '0.3.0',
+    version: '0.4.0',
     description:
       'Links planned work (tasks) to actual work (GitHub commits, PRs, CI runs). ' +
       'Every response uses `{ success, message, data }` or `{ success: false, message, error: { code } }`.',
@@ -226,9 +473,12 @@ export const openApiSpec = {
     { name: 'Workspaces', description: 'Isolated tenants. Everything private lives inside one.' },
     { name: 'Members', description: 'Who belongs to a workspace and with which role' },
     { name: 'Invitations', description: 'Single-use, expiring invite links' },
+    { name: 'Projects', description: 'Projects, their members and labels' },
+    { name: 'Tasks', description: 'Tasks (DEV-123), board ordering, comments and history' },
   ],
   paths: {
     ...workspacePaths,
+    ...projectPaths,
     '/health': {
       get: {
         tags: ['Health'],

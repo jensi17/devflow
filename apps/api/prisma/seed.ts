@@ -145,6 +145,7 @@ async function seed(prisma: PrismaClient) {
           ...rest,
           projectId,
           number: nextTaskNumber - 1, // value before the increment
+          position: nextTaskNumber - 1,
           labels: labelIds ? { create: labelIds.map((labelId) => ({ labelId })) } : undefined,
         },
       });

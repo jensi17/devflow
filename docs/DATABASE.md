@@ -50,9 +50,13 @@ Changes from the Phase 0 sketch:
 
 Mutation check: with the `ProjectMember(workspaceId, userId)` foreign key dropped, the cross-workspace test fails, so the test really guards the rule.
 
+### Added in Phase 4
+
+- `Task.position` (float, default 0) with index `(projectId, status, position)` orders cards within a column. See `docs/PROJECTS.md`.
+
 ### Not enforced by the database yet
 
-- `Task.assigneeId` must be a member of the task's project, and `TaskLabel` should connect a task and label from the same project. Both are validated in the service layer in Phase 4. They could also become composite foreign keys, as was done for `ProjectMember`.
+- `Task.assigneeId` must be a member of the task's project, and `TaskLabel` should connect a task and label from the same project. Both are validated in the service layer (decided in Phase 4, see `docs/PROJECTS.md`). They could also become composite foreign keys, as was done for `ProjectMember`.
 
 ## Entities
 

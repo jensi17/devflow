@@ -1,0 +1,41 @@
+# Render Blueprint for the API. The web app goes to Vercel (see docs/DEPLOYMENT.md).
+# Secrets are marked `sync: false`: Render asks for them in its dashboard; they are never stored here.
+services:
+  - type: web
+    name: devflow-api
+    runtime: node
+    plan: free
+    region: oregon
+    # devDependencies are needed to compile TypeScript and to run `prisma migrate deploy`.
+    buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm --filter @devflow/api... build
+    # Runs after a successful build and before traffic switches to the new version. If a
+    # migration fails, the deploy fails and the old version keeps serving.
+    preDeployCommand: pnpm --filter @devflow/api db:deploy
+    startCommand: pnpm --filter @devflow/api start
+    # Readiness: the new version only takes traffic once it can reach the database.
+    healthCheckPath: /api/v1/health/ready
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 24
+      - key: TRUST_PROXY
+        value: 'true'
+      - key: DATABASE_URL # Neon DIRECT (non-pooled) connection string, see docs/DEPLOYMENT.md
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: TOKEN_ENCRYPTION_KEY
+        sync: false
+      - key: FRONTEND_ORIGIN # e.g. https://app.example.com
+        sync: false
+      - key: API_PUBLIC_URL # e.g. https://api.example.com
+        sync: false
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false

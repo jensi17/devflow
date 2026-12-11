@@ -119,11 +119,16 @@ function ProjectContent({ workspaceId, projectId }: { workspaceId: string; proje
             />
             Assigned to me
           </label>
+          <Link
+            href={`/workspaces/${workspaceId}/projects/${projectId}/analytics`}
+            className="ml-auto text-sm underline"
+          >
+            Analytics
+          </Link>
           {atLeast(myRole, 'MANAGER') && (
             <Button
               variant="outline"
               size="sm"
-              className="ml-auto"
               onClick={() => setShowSettings((v) => !v)}
               aria-expanded={showSettings}
             >

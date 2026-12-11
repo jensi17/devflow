@@ -43,7 +43,7 @@ Saving and queueing are two systems; either can fail after the other succeeded. 
 | `pull_request`        | Upserts the PR; links by title, branch and body; applies the merged-PR rule once.                                                   |
 | `pull_request_review` | Stores the review; status = latest decision per reviewer (CHANGES_REQUESTED > APPROVED > COMMENTED). Dismissed reviews are removed. |
 
-`workflow_run` (CI) arrives in Phase 8.
+`workflow_run` (CI runs) is handled in Phase 8; see `ANALYTICS_AND_CI.md`.
 
 ## Merged-PR rule
 
@@ -51,6 +51,6 @@ If the project's `onPrMergedStatus` is set, linked live tasks that are not alrea
 
 ## Registration and AWAITING CONFIG
 
-Connecting a repository generates its own random secret (stored AES-256-GCM encrypted). DevFlow then asks GitHub to create the hook (events: push, pull_request, pull_request_review) **only if `API_PUBLIC_URL` is a public https address**. On localhost GitHub cannot reach us, so the hook is not registered and the UI says live updates are off (**AWAITING CONFIG**). `POST /p/github/webhook` retries registration and replaces any old hook.
+Connecting a repository generates its own random secret (stored AES-256-GCM encrypted). DevFlow then asks GitHub to create the hook (events: push, pull_request, pull_request_review, workflow_run) **only if `API_PUBLIC_URL` is a public https address**. On localhost GitHub cannot reach us, so the hook is not registered and the UI says live updates are off (**AWAITING CONFIG**). `POST /p/github/webhook` retries registration and replaces any old hook.
 
 To try it for real: run a tunnel (for example `cloudflared tunnel --url http://localhost:4000`), set `API_PUBLIC_URL` to its https address, restart the API, connect a repository (needs the GitHub OAuth app from `GITHUB_INTEGRATION.md`). Not yet verified against real GitHub; the tests use signed simulated deliveries and a fake GitHub API, plus one run through the real pg-boss queue.

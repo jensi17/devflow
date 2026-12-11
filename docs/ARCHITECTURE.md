@@ -39,4 +39,4 @@ In Phase 6 we will check whether the installed pg-boss version can enqueue insid
 
 ## Redis (Upstash)
 
-Only for rate limiting and light caching. If it is missing or down, the app falls back to in-memory rate limiting and skips caching.
+Only for rate limiting and light caching (the analytics page). If it is missing or down, the app falls back to in-memory rate limiting and an in-memory cache. Details in `ANALYTICS_AND_CI.md`.

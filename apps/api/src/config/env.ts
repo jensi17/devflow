@@ -5,6 +5,10 @@ const booleanString = z
   .default('false')
   .transform((v) => v === 'true');
 
+/** `FOO=` in a .env file arrives as an empty string; treat that as "not set". */
+const optional = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((v) => (v === '' ? undefined : v), schema.optional());
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
@@ -20,6 +24,17 @@ const envSchema = z.object({
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
   // Set to "true" when running behind one reverse proxy (Render) so req.ip is the real client.
   TRUST_PROXY: booleanString,
+
+  // --- GitHub integration (Phase 5). All optional: without them the app runs and the GitHub
+  // features report "not configured" (AWAITING CONFIG). Empty strings count as unset.
+  // 32 random bytes as 64 hex characters. Generate: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+  TOKEN_ENCRYPTION_KEY: optional(
+    z.string().regex(/^[0-9a-fA-F]{64}$/, 'must be 64 hex characters (32 bytes)'),
+  ),
+  GITHUB_CLIENT_ID: optional(z.string().min(1)),
+  GITHUB_CLIENT_SECRET: optional(z.string().min(1)),
+  // Where GitHub sends the browser back after authorising. Must equal the OAuth app's callback URL.
+  API_PUBLIC_URL: z.string().url().default('http://localhost:4000'),
 });
 
 export type Env = z.infer<typeof envSchema>;

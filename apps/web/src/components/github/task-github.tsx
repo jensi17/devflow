@@ -1,0 +1,63 @@
+'use client';
+
+import { useQuery } from '@tanstack/react-query';
+import { describeAuthError } from '@/lib/auth-errors';
+import { getTaskGitHub, githubKeys } from '@/lib/github';
+
+const PR_STYLE = {
+  OPEN: 'bg-green-100 text-green-800',
+  MERGED: 'bg-purple-100 text-purple-800',
+  CLOSED: 'bg-red-100 text-red-800',
+} as const;
+
+/** Commits and pull requests whose message, title or branch mentioned this task's key. */
+export function TaskGitHub({
+  workspaceId,
+  projectId,
+  taskId,
+}: {
+  workspaceId: string;
+  projectId: string;
+  taskId: string;
+}) {
+  const links = useQuery({
+    queryKey: githubKeys.taskLinks(workspaceId, projectId, taskId),
+    queryFn: () => getTaskGitHub(workspaceId, projectId, taskId),
+  });
+  const { commits = [], pullRequests = [] } = links.data ?? {};
+
+  return (
+    <section className="space-y-2">
+      <h3 className="text-sm font-semibold">GitHub</h3>
+      {links.error && (
+        <p role="alert" className="text-destructive text-sm">
+          {describeAuthError(links.error)}
+        </p>
+      )}
+      {links.data && commits.length === 0 && pullRequests.length === 0 && (
+        <p className="text-muted-foreground text-sm">
+          Nothing linked yet. Mention this task&apos;s key in a commit message, PR title or branch
+          name.
+        </p>
+      )}
+      <ul className="space-y-1.5 text-sm">
+        {pullRequests.map((p) => (
+          <li key={`pr-${p.number}`} className="flex items-start gap-2">
+            <span className={`rounded px-1.5 py-0.5 text-xs ${PR_STYLE[p.state]}`}>{p.state}</span>
+            <a href={p.url} target="_blank" rel="noreferrer" className="break-words underline">
+              #{p.number} {p.title}
+            </a>
+          </li>
+        ))}
+        {commits.map((c) => (
+          <li key={c.sha} className="flex items-start gap-2">
+            <code className="bg-muted rounded px-1.5 py-0.5 text-xs">{c.sha.slice(0, 7)}</code>
+            <a href={c.url} target="_blank" rel="noreferrer" className="break-words underline">
+              {c.message.split('\n')[0]}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

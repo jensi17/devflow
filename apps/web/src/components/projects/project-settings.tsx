@@ -26,6 +26,7 @@ import {
   removeProjectMember,
   updateProject,
 } from '@/lib/projects';
+import { RepositorySection } from '@/components/github/repository-section';
 import { listMembers, workspaceKeys } from '@/lib/workspaces';
 
 /** Members, labels and the merged-PR rule. Managers and admins only (the API enforces it too). */
@@ -211,6 +212,8 @@ export function ProjectSettings({
             <p className="text-destructive text-sm">{labelErrors.name ?? labelErrors.color}</p>
           )}
         </section>
+
+        <RepositorySection workspaceId={workspaceId} projectId={projectId} />
 
         <section className="space-y-2">
           <h3 className="text-sm font-semibold">When a pull request is merged</h3>

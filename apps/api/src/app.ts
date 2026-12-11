@@ -10,12 +10,15 @@ import type { Env } from './config/env';
 import { logger } from './config/logger';
 import type { PrismaClient } from './generated/prisma/client';
 import { createAuthRouter } from './modules/auth/auth.routes';
+import { createGitHubRouter } from './modules/github/github.routes';
 import { healthRouter } from './modules/health/health.routes';
 import { createProjectRouter } from './modules/projects/project.routes';
 import { createWorkspaceRouter } from './modules/workspaces/workspace.routes';
 
 export interface AppDeps {
   prisma: PrismaClient;
+  /** Replaces the global `fetch` for calls to GitHub. Only tests set this. */
+  fetchFn?: typeof fetch;
 }
 
 /** Builds the Express app without listening, so tests can use it directly with Supertest. */
@@ -52,6 +55,7 @@ export function createApp(env: Env, deps: AppDeps): Express {
   app.use('/api/v1/auth', createAuthRouter({ prisma: deps.prisma, env }));
   app.use('/api/v1', createWorkspaceRouter({ prisma: deps.prisma, env }));
   app.use('/api/v1', createProjectRouter({ prisma: deps.prisma, env }));
+  app.use('/api/v1', createGitHubRouter({ prisma: deps.prisma, env, fetchFn: deps.fetchFn }));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

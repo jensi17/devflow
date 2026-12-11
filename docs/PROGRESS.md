@@ -38,19 +38,25 @@
   - Web: projects on the workspace page, kanban board (dnd-kit, optimistic moves with rollback, keyboard support), task panel (fields, comments, history), project settings (members, labels, merged-PR rule), search and "assigned to me" filters; verified in a browser as Admin and Developer
   - Fixed during browser testing: after sign-out the next login was sent to the previous user's page
 
+- **Phase 5 – GitHub integration (OAuth, repository linking, sync)**
+  - Connect a GitHub account (signed OAuth state bound to a cookie); tokens stored AES-256-GCM encrypted; link one repository per project; sync recent commits and PRs into task links by key (see `docs/GITHUB_INTEGRATION.md`)
+  - 48 new tests (220 total) using a fake GitHub; 6 mutation checks each made a test fail
+  - Web: GitHub card on the dashboard, repository section in project settings, linked commits/PRs on the task panel (checked in a browser with seeded rows)
+  - **AWAITING CONFIG:** the real GitHub round trip is untested until an OAuth app is registered (setup steps in the doc)
+  - Found while testing: the seed had linked a repo to DEV and the database allowed two repos per project, so I added a unique constraint
+
 ## In progress
 
 - Nothing
 
 ## Pending
 
-- Phase 5: GitHub integration
 - Phase 6: Webhook pipeline
 - Phase 7: Real-time and notifications
 - Phase 8: CI monitoring and analytics
 - Phase 9: Hardening and deploy (CI must start a Postgres service for the database tests)
 - Phase 10: Portfolio polish
-- Docs still to write as features land: `GITHUB_INTEGRATION.md`, `WEBHOOKS.md`, `DEPLOYMENT.md` (`API.md`, `AUTHENTICATION.md`, `SECURITY.md` exist and grow each phase)
+- Docs still to write as features land: `WEBHOOKS.md`, `DEPLOYMENT.md` (`API.md`, `AUTHENTICATION.md`, `SECURITY.md` exist and grow each phase)
 - Email verification and password reset are deferred by the brief
 - Not built in Phase 3: workspace deletion, ownership transfer, emailing invitations (links are copied by hand), activity log paging
 - Phase 8: replace the in-memory rate-limit store with Upstash Redis (keep in-memory as the fallback)

@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { UserDto } from '@devflow/shared';
 import { AppHeader } from '@/components/app-header';
 import { RequireAuth } from '@/components/auth/require-auth';
+import { GitHubConnection } from '@/components/github/github-connection';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { WorkspaceList } from '@/components/workspaces/workspace-list';
 import { apiRequest } from '@/lib/api';
@@ -48,6 +49,8 @@ function DashboardContent() {
       </Card>
 
       <WorkspaceList />
+
+      <GitHubConnection />
     </main>
   );
 }

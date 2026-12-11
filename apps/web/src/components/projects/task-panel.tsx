@@ -13,6 +13,7 @@ import {
   type TaskStatusName,
   type WorkspaceRoleName,
 } from '@devflow/shared';
+import { TaskGitHub } from '@/components/github/task-github';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -351,6 +352,8 @@ export function TaskPanel({
           </Button>
         </form>
       </section>
+
+      <TaskGitHub workspaceId={workspaceId} projectId={projectId} taskId={task.id} />
 
       <section className="space-y-2">
         <h3 className="text-sm font-semibold">History</h3>

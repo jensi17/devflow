@@ -317,7 +317,8 @@ model GitHubRepository {
   workflowRuns  GitHubWorkflowRun[]
   webhookEvents GitHubWebhookEvent[]
 
-  @@index([projectId])
+  /// One repository per project (Phase 5 scope). Enforced here so two concurrent "connect" requests cannot both win.
+  @@unique([projectId])
 }
 
 model GitHubCommit {

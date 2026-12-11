@@ -54,6 +54,10 @@ Mutation check: with the `ProjectMember(workspaceId, userId)` foreign key droppe
 
 - `Task.position` (float, default 0) with index `(projectId, status, position)` orders cards within a column. See `docs/PROJECTS.md`.
 
+### Added in Phase 5
+
+- `GitHubRepository.projectId` is now unique: one repository per project, enforced by the database (migration `one_repository_per_project`). Together with the existing unique `githubRepoId`, two concurrent "connect" requests cannot both succeed.
+
 ### Not enforced by the database yet
 
 - `Task.assigneeId` must be a member of the task's project, and `TaskLabel` should connect a task and label from the same project. Both are validated in the service layer (decided in Phase 4, see `docs/PROJECTS.md`). They could also become composite foreign keys, as was done for `ProjectMember`.

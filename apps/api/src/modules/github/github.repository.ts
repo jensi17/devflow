@@ -8,6 +8,15 @@ export const pullText = (p: Pick<GitHubPullInfo, 'title' | 'headBranch' | 'body'
   `${p.title} ${p.headBranch} ${p.body ?? ''}`;
 
 /** All GitHub-related database access. Nothing outside this file touches Prisma for these tables. */
+/** A task touched by a pull request event. */
+export interface MovedTask {
+  id: string;
+  status: string;
+  number: number;
+  title: string;
+  assigneeId: string | null;
+}
+
 export class GitHubDataRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
@@ -52,7 +61,15 @@ export class GitHubDataRepository {
     return this.prisma.gitHubRepository.findUnique({
       where: { id },
       include: {
-        project: { select: { id: true, key: true, onPrMergedStatus: true, deletedAt: true } },
+        project: {
+          select: {
+            id: true,
+            key: true,
+            workspaceId: true,
+            onPrMergedStatus: true,
+            deletedAt: true,
+          },
+        },
       },
     });
   }
@@ -282,7 +299,7 @@ export class GitHubDataRepository {
     repositoryId: string;
     prNumber: number;
     target: TaskStatus;
-  }): Promise<number> {
+  }): Promise<MovedTask[]> {
     return this.prisma.$transaction(async (tx) => {
       // Same lock the board uses, so this cannot interleave with a user's drag.
       await tx.$queryRaw`SELECT id FROM "Project" WHERE id = ${input.projectId}::uuid FOR UPDATE`;
@@ -295,9 +312,11 @@ export class GitHubDataRepository {
             status: { notIn: [input.target, 'DONE'] },
           },
         },
-        select: { task: { select: { id: true, status: true } } },
+        select: {
+          task: { select: { id: true, status: true, number: true, title: true, assigneeId: true } },
+        },
       });
-      if (links.length === 0) return 0;
+      if (links.length === 0) return [];
       const last = await tx.task.aggregate({
         where: { projectId: input.projectId, status: input.target, deletedAt: null },
         _max: { position: true },
@@ -320,8 +339,22 @@ export class GitHubDataRepository {
         });
         position += 1024;
       }
-      return links.length;
+      return links.map(({ task }) => task);
     });
+  }
+
+  /** Live tasks linked to a pull request: who to tell when it is reviewed. */
+  async tasksLinkedToPullRequest(repositoryId: string, prNumber: number): Promise<MovedTask[]> {
+    const links = await this.prisma.taskGitHubLink.findMany({
+      where: {
+        pullRequest: { repositoryId, number: prNumber },
+        task: { deletedAt: null },
+      },
+      select: {
+        task: { select: { id: true, status: true, number: true, title: true, assigneeId: true } },
+      },
+    });
+    return links.map(({ task }) => task);
   }
 
   // ───── reading links for a task ─────

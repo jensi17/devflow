@@ -4,3 +4,4 @@ export * from './board';
 export * from './github';
 export * from './project';
 export * from './workspace';
+export * from './notifications';

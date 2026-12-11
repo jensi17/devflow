@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { logger } from '../../config/logger';
 import type { GitHubCommitInfo, GitHubPullInfo } from '../github/github.client';
-import type { GitHubDataRepository } from '../github/github.repository';
+import type { GitHubDataRepository, MovedTask } from '../github/github.repository';
+import type { NotificationService } from '../notifications/notification.service';
+import { noopBus, type RealtimeBus } from '../realtime/realtime.bus';
 import { taskRefsFor } from '../github/task-refs';
 import type { WebhookRepository } from './webhook.repository';
 
@@ -95,6 +97,10 @@ export class WebhookProcessor {
   constructor(
     private readonly events: WebhookRepository,
     private readonly data: GitHubDataRepository,
+    private readonly notifications: Pick<NotificationService, 'notify'> = {
+      notify: async () => {},
+    },
+    private readonly bus: RealtimeBus = noopBus,
   ) {}
 
   /** Throws for retryable failures (so the queue retries); returns normally otherwise. */
@@ -102,7 +108,7 @@ export class WebhookProcessor {
     const event = await this.events.findEvent(eventId);
     if (!event || event.status !== 'RECEIVED') return; // already done, failed for good, or gone
     try {
-      await this.dispatch(event);
+      await this.dispatch({ ...event, eventId: event.id });
       await this.events.markProcessed(event.id);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unknown error';
@@ -120,6 +126,7 @@ export class WebhookProcessor {
   }
 
   private async dispatch(event: {
+    eventId: string;
     repositoryId: string | null;
     eventType: string;
     payload: unknown;
@@ -132,9 +139,9 @@ export class WebhookProcessor {
       case 'push':
         return this.onPush(repo, parse(pushPayload, event.payload));
       case 'pull_request':
-        return this.onPullRequest(repo, parse(pullPayload, event.payload));
+        return this.onPullRequest(repo, parse(pullPayload, event.payload), event.eventId);
       case 'pull_request_review':
-        return this.onReview(repo, parse(reviewPayload, event.payload));
+        return this.onReview(repo, parse(reviewPayload, event.payload), event.eventId);
       default:
         return; // ping and events we did not subscribe to are acknowledged and ignored
     }
@@ -170,16 +177,16 @@ export class WebhookProcessor {
     });
   }
 
-  private async onPullRequest(repo: Repo, p: z.infer<typeof pullPayload>) {
+  private async onPullRequest(repo: Repo, p: z.infer<typeof pullPayload>, eventId: string) {
     this.assertSameRepository(repo, p.repository.id);
-    await this.savePullRequest(repo, p.pull_request);
+    await this.savePullRequest(repo, p.pull_request, eventId);
   }
 
-  private async onReview(repo: Repo, p: z.infer<typeof reviewPayload>) {
+  private async onReview(repo: Repo, p: z.infer<typeof reviewPayload>, eventId: string) {
     this.assertSameRepository(repo, p.repository.id);
     // The review event carries the whole PR, so a review that arrives before the PR's own event
     // still finds a row to attach to.
-    await this.savePullRequest(repo, p.pull_request);
+    await this.savePullRequest(repo, p.pull_request, eventId);
 
     const state = p.review.state.toLowerCase();
     const dismissed = p.action === 'dismissed' || state === 'dismissed';
@@ -203,9 +210,58 @@ export class WebhookProcessor {
       },
       dismissed,
     });
+    if (!dismissed && (mapped === 'APPROVED' || mapped === 'CHANGES_REQUESTED')) {
+      await this.notifyReview(repo, p.pull_request.number, mapped, p.review.user?.login, eventId);
+    }
   }
 
-  private async savePullRequest(repo: Repo, pull: PullObject) {
+  private async notifyReview(
+    repo: Repo,
+    prNumber: number,
+    verdict: 'APPROVED' | 'CHANGES_REQUESTED',
+    reviewer: string | undefined,
+    eventId: string,
+  ) {
+    const tasks = await this.data.tasksLinkedToPullRequest(repo.id, prNumber);
+    await this.notifyAssignees(repo, tasks, (t) => ({
+      type: 'PR_REVIEW',
+      title:
+        verdict === 'APPROVED'
+          ? `PR #${prNumber} approved (${repo.project.key}-${t.number})`
+          : `Changes requested on PR #${prNumber} (${repo.project.key}-${t.number})`,
+      body: reviewer ? `Review by ${reviewer}` : null,
+      dedupeKey: `pr-review:${eventId}:${t.id}`,
+    }));
+  }
+
+  /** One notification per task assignee; unassigned tasks have nobody to tell. */
+  private async notifyAssignees(
+    repo: Repo,
+    tasks: MovedTask[],
+    build: (t: MovedTask) => {
+      type: string;
+      title: string;
+      body: string | null;
+      dedupeKey: string;
+    },
+  ) {
+    await this.notifications.notify(
+      tasks
+        .filter((t) => t.assigneeId)
+        .map((t) => ({
+          workspaceId: repo.project.workspaceId,
+          userId: t.assigneeId!,
+          ...build(t),
+          data: {
+            projectId: repo.project.id,
+            taskId: t.id,
+            taskKey: `${repo.project.key}-${t.number}`,
+          },
+        })),
+    );
+  }
+
+  private async savePullRequest(repo: Repo, pull: PullObject, eventId: string) {
     const info = toPullInfo(pull);
     const { newlyMerged } = await this.data.saveSync({
       repositoryId: repo.id,
@@ -217,12 +273,26 @@ export class WebhookProcessor {
     // The rule fires only on the transition to MERGED. A replayed or repeated event finds the PR
     // already merged, so a task someone later moved back by hand is not dragged forward again.
     if (newlyMerged.includes(info.number) && repo.project.onPrMergedStatus) {
-      await this.data.moveLinkedTasks({
+      const moved = await this.data.moveLinkedTasks({
         projectId: repo.project.id,
         repositoryId: repo.id,
         prNumber: info.number,
         target: repo.project.onPrMergedStatus,
       });
+      for (const t of moved) {
+        this.bus.taskChanged({
+          projectId: repo.project.id,
+          taskId: t.id,
+          change: 'moved',
+          actorId: null,
+        });
+      }
+      await this.notifyAssignees(repo, moved, (t) => ({
+        type: 'PR_MERGED',
+        title: `PR #${info.number} merged: ${repo.project.key}-${t.number} moved`,
+        body: t.title,
+        dedupeKey: `pr-merged:${eventId}:${t.id}`,
+      }));
     }
   }
 }

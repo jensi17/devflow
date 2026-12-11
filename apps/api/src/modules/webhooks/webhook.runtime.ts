@@ -4,6 +4,9 @@ import { logger } from '../../config/logger';
 import type { PrismaClient } from '../../generated/prisma/client';
 import { GitHubDataRepository } from '../github/github.repository';
 import { PgBossQueue, SWEEP_QUEUE, WEBHOOK_QUEUE, type JobQueue } from './job-queue';
+import { NotificationRepository } from '../notifications/notification.repository';
+import { NotificationService } from '../notifications/notification.service';
+import { noopBus, type RealtimeBus } from '../realtime/realtime.bus';
 import { WebhookProcessor } from './webhook.processor';
 import { WebhookRepository } from './webhook.repository';
 import { sweepOnce } from './webhook.sweeper';
@@ -21,6 +24,7 @@ export interface WebhookRuntime {
 export async function startWebhookRuntime(deps: {
   env: Env;
   prisma: PrismaClient;
+  bus?: RealtimeBus;
 }): Promise<WebhookRuntime> {
   const boss = new PgBoss({ connectionString: deps.env.DATABASE_URL, schema: 'pgboss' });
   boss.on('error', (err) => logger.error({ err }, 'pg-boss error'));
@@ -38,7 +42,12 @@ export async function startWebhookRuntime(deps: {
 
   const events = new WebhookRepository(deps.prisma);
   const queue = new PgBossQueue(boss);
-  const processor = new WebhookProcessor(events, new GitHubDataRepository(deps.prisma));
+  const processor = new WebhookProcessor(
+    events,
+    new GitHubDataRepository(deps.prisma),
+    new NotificationService(new NotificationRepository(deps.prisma), deps.bus ?? noopBus),
+    deps.bus ?? noopBus,
+  );
 
   await boss.work<{ eventId: string }>(WEBHOOK_QUEUE, async (jobs) => {
     // If this throws, pg-boss retries the job; if it returns, the job completes.

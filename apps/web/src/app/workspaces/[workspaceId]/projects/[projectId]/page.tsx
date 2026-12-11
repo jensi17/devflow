@@ -1,12 +1,13 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { AppHeader } from '@/components/app-header';
 import { useAuth } from '@/components/auth/auth-provider';
 import { RequireAuth } from '@/components/auth/require-auth';
+import { useRealtime } from '@/components/realtime/realtime-provider';
 import { Board } from '@/components/projects/board';
 import { ProjectSettings } from '@/components/projects/project-settings';
 import { TaskPanel } from '@/components/projects/task-panel';
@@ -23,6 +24,10 @@ function ProjectContent({ workspaceId, projectId }: { workspaceId: string; proje
   const [search, setSearch] = useState('');
   const [onlyMine, setOnlyMine] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const { watchProject } = useRealtime();
+
+  // Live updates while this board is on screen; stops when leaving the page.
+  useEffect(() => watchProject(workspaceId, projectId), [watchProject, workspaceId, projectId]);
 
   const workspace = useQuery({
     queryKey: workspaceKeys.detail(workspaceId),

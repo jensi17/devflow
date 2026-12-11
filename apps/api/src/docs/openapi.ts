@@ -1,6 +1,7 @@
 import {
   acceptInvitationSchema,
   addProjectMemberSchema,
+  connectRepositorySchema,
   commentSchema,
   createInvitationSchema,
   createLabelSchema,
@@ -457,11 +458,103 @@ const projectPaths = {
   },
 };
 
+const userOp = (summary: string, extra: Record<string, unknown> = {}) => ({
+  tags: ['GitHub'],
+  summary,
+  security: bearer,
+  responses: { '200': okResponse('Success'), '401': UNAUTH, ...extra },
+});
+
+const NOT_CONFIGURED = errorResponse('GITHUB_NOT_CONFIGURED: the server has no OAuth credentials');
+const RECONNECT = errorResponse(
+  'GITHUB_NOT_CONNECTED or GITHUB_TOKEN_INVALID: connect GitHub again',
+);
+
+const githubPaths = {
+  '/github/status': { get: userOp('Is GitHub configured, and is your account connected?') },
+  '/github/connect': {
+    post: userOp(
+      'Start the OAuth flow: returns the GitHub URL to open. Also sets a short-lived state cookie.',
+      { '503': NOT_CONFIGURED },
+    ),
+  },
+  '/github/callback': {
+    get: {
+      tags: ['GitHub'],
+      summary:
+        'OAuth redirect target (browser only). Always redirects to the frontend with ?github=connected|denied|invalid|taken|error. Checks the signed state against the cookie.',
+      parameters: [
+        { name: 'code', in: 'query', schema: { type: 'string' } },
+        { name: 'state', in: 'query', schema: { type: 'string' } },
+      ],
+      responses: { '302': { description: 'Redirect to the frontend dashboard' } },
+    },
+  },
+  '/github/connection': {
+    delete: userOp('Disconnect your GitHub account (deletes the stored token)'),
+  },
+  '/github/repos': {
+    get: userOp('List repositories your GitHub account can access', {
+      '409': RECONNECT,
+      '503': NOT_CONFIGURED,
+    }),
+  },
+  '/workspaces/{workspaceId}/projects/{projectId}/github': {
+    get: op({
+      tag: 'GitHub',
+      summary: 'The repository linked to the project, or null',
+      minRole: MEMBER_ONLY,
+      params: ['projectId'],
+      errors: { '404': PROJECT_404 },
+    }),
+    put: op({
+      tag: 'GitHub',
+      summary:
+        'Link a repository (verified with GitHub using YOUR token) and run a first sync. One repository per project, one project per repository',
+      minRole: 'MANAGER',
+      params: ['projectId'],
+      schema: connectRepositorySchema,
+      ok: '201',
+      errors: {
+        '403': 'FORBIDDEN',
+        '409':
+          'REPOSITORY_ALREADY_CONNECTED | REPOSITORY_IN_USE | GITHUB_NOT_CONNECTED | GITHUB_TOKEN_INVALID',
+        '429': 'GITHUB_RATE_LIMITED',
+        '503': 'GITHUB_NOT_CONFIGURED',
+      },
+    }),
+    delete: op({
+      tag: 'GitHub',
+      summary: 'Unlink the repository (its stored commits, PRs and task links are removed)',
+      minRole: 'MANAGER',
+      params: ['projectId'],
+      errors: { '403': 'FORBIDDEN' },
+    }),
+  },
+  '/workspaces/{workspaceId}/projects/{projectId}/github/sync': {
+    post: op({
+      tag: 'GitHub',
+      summary: 'Fetch recent commits and PRs and link those that mention task keys (idempotent)',
+      minRole: 'MANAGER',
+      params: ['projectId'],
+      errors: { '403': 'FORBIDDEN', '409': 'GITHUB_NOT_CONNECTED | GITHUB_TOKEN_INVALID' },
+    }),
+  },
+  '/workspaces/{workspaceId}/projects/{projectId}/tasks/{taskId}/github': {
+    get: op({
+      tag: 'GitHub',
+      summary: 'Commits and pull requests linked to a task',
+      minRole: MEMBER_ONLY,
+      params: ['projectId', 'taskId'],
+    }),
+  },
+};
+
 export const openApiSpec = {
   openapi: '3.0.3',
   info: {
     title: 'DevFlow API',
-    version: '0.4.0',
+    version: '0.5.0',
     description:
       'Links planned work (tasks) to actual work (GitHub commits, PRs, CI runs). ' +
       'Every response uses `{ success, message, data }` or `{ success: false, message, error: { code } }`.',
@@ -475,10 +568,12 @@ export const openApiSpec = {
     { name: 'Invitations', description: 'Single-use, expiring invite links' },
     { name: 'Projects', description: 'Projects, their members and labels' },
     { name: 'Tasks', description: 'Tasks (DEV-123), board ordering, comments and history' },
+    { name: 'GitHub', description: 'Connect GitHub, link a repository to a project, task links' },
   ],
   paths: {
     ...workspacePaths,
     ...projectPaths,
+    ...githubPaths,
     '/health': {
       get: {
         tags: ['Health'],

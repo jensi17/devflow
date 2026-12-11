@@ -63,7 +63,21 @@ export class GitHubRepoService {
         'That repository is already connected to a project.',
       );
     }
-    const repo = await this.data.createRepository(project.id, info);
+    let repo: GitHubRepository;
+    try {
+      repo = await this.data.createRepository(project.id, info);
+    } catch (err) {
+      // The checks above can both pass for two simultaneous requests; the unique constraints
+      // (one repository per project, one project per repository) then reject the loser.
+      if ((err as { code?: string }).code === 'P2002') {
+        throw new AppError(
+          409,
+          'REPOSITORY_CONFLICT',
+          'That repository or project was just connected by someone else.',
+        );
+      }
+      throw err;
+    }
     const result = sync ? await this.runSync(project, repo, userId) : null;
     return { repository: await this.toDto(repo), sync: result };
   }

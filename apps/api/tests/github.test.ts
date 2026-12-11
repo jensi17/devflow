@@ -393,6 +393,21 @@ describe('connecting a repository to a project', () => {
   });
 });
 
+describe('concurrent connects', () => {
+  it('lets exactly one of two simultaneous requests win', async () => {
+    const t = await makeTeam();
+    await connectGitHub(t.manager);
+    addRepo('acme', 'race-a');
+    addRepo('acme', 'race-b');
+    const [a, b] = await Promise.all([
+      call('put', `${t.base}/github`, t.manager).send({ owner: 'acme', name: 'race-a' }),
+      call('put', `${t.base}/github`, t.manager).send({ owner: 'acme', name: 'race-b' }),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([201, 409]);
+    expect(await ghPrisma.gitHubRepository.count({ where: { projectId: t.project.id } })).toBe(1);
+  });
+});
+
 describe('syncing commits and pull requests into task links', () => {
   async function setup() {
     const t = await makeTeam('DEV');

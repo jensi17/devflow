@@ -47,3 +47,9 @@ export const syncProjectRepository = (ws: string, p: string) =>
 
 export const getTaskGitHub = (ws: string, p: string, t: string) =>
   apiRequest<TaskGitHubDto>(`${proj(ws, p)}/tasks/${t}/github`, { auth: true });
+
+export const registerProjectWebhook = (ws: string, p: string) =>
+  apiRequest<{ repository: ProjectRepositoryDto }>(`${proj(ws, p)}/github/webhook`, {
+    method: 'POST',
+    auth: true,
+  });

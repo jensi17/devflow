@@ -13,6 +13,7 @@ import {
   getProjectRepository,
   githubKeys,
   listGitHubRepos,
+  registerProjectWebhook,
   syncProjectRepository,
 } from '@/lib/github';
 
@@ -66,6 +67,13 @@ export function RepositorySection({
       await refresh();
     },
   });
+  const registerHook = useMutation({
+    mutationFn: () => registerProjectWebhook(workspaceId, projectId),
+    onSuccess: async () => {
+      setNote('Webhook registered. GitHub will now send events here.');
+      await refresh();
+    },
+  });
   const disconnect = useMutation({
     mutationFn: () => disconnectProjectRepository(workspaceId, projectId),
     onSuccess: async () => {
@@ -75,7 +83,8 @@ export function RepositorySection({
   });
 
   const repo = repository.data?.repository;
-  const error = connect.error ?? sync.error ?? disconnect.error ?? repos.error;
+  const error =
+    connect.error ?? sync.error ?? registerHook.error ?? disconnect.error ?? repos.error;
 
   return (
     <section className="space-y-2">
@@ -130,6 +139,44 @@ export function RepositorySection({
         </div>
       )}
 
+      {repo && (
+        <div className="space-y-1 rounded-md border p-3 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              Live updates: <strong>{repo.webhook.registered ? 'on' : 'off'}</strong>
+            </span>
+            {!repo.webhook.registered && repo.webhook.publicUrlConfigured && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={registerHook.isPending}
+                onClick={() => registerHook.mutate()}
+              >
+                {registerHook.isPending ? 'Registering…' : 'Register webhook'}
+              </Button>
+            )}
+          </div>
+          {!repo.webhook.registered && !repo.webhook.publicUrlConfigured && (
+            <p className="text-muted-foreground text-xs">
+              GitHub cannot reach this server (it is not on a public https address), so live updates
+              are off. Use Sync now, or set API_PUBLIC_URL to a public address.
+            </p>
+          )}
+          {repo.webhook.registered && (
+            <p className="text-muted-foreground text-xs">
+              {repo.webhook.lastEventAt
+                ? `Last event ${new Date(repo.webhook.lastEventAt).toLocaleString()}.`
+                : 'No events received yet.'}{' '}
+              {repo.webhook.pendingEvents > 0 &&
+                `${repo.webhook.pendingEvents} waiting to be processed. `}
+              {repo.webhook.failedEvents > 0 && (
+                <span className="text-destructive">{repo.webhook.failedEvents} failed.</span>
+              )}
+            </p>
+          )}
+        </div>
+      )}
+
       {canPick && (
         <div className="flex items-center gap-2">
           <NativeSelect
@@ -168,8 +215,8 @@ export function RepositorySection({
         </p>
       )}
       <p className="text-muted-foreground text-xs">
-        Only the 50 most recent commits and pull requests are read for now. Live updates come with
-        webhooks in a later phase.
+        Sync reads the 50 most recent commits and pull requests. With live updates on, new ones
+        arrive as they happen.
       </p>
     </section>
   );

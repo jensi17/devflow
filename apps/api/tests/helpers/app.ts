@@ -11,6 +11,7 @@ export function testEnv(overrides: Record<string, string> = {}): Env {
     DATABASE_URL: getTestDatabaseUrl(),
     JWT_ACCESS_SECRET: 'test-only-secret-test-only-secret-test-only-secret',
     AUTH_RATE_LIMIT_MAX: '1000', // effectively off; the rate-limit test overrides this
+    API_RATE_LIMIT_MAX: '1000000',
     ...overrides,
   });
 }

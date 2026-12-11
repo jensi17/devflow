@@ -63,15 +63,20 @@
   - 29 new tests (338 total); 14 mutation checks each made a test fail
   - **AWAITING CONFIG:** real Upstash database and real GitHub Actions deliveries are untested; hooks created before this phase must be re-registered to receive `workflow_run`
 
+- **Phase 9 – Hardening and deploy configuration**
+  - CI workflow (real Postgres service, format, lint, typecheck, build, tests, prod audit), Dependabot, Render blueprint, `DEPLOYMENT.md`
+  - Production config validation, readiness vs liveness probes, request ids, `Cache-Control: no-store`, general per-IP rate limit, robust shutdown and fatal-error handling
+  - Dependency audit: patched `ws` and `effect` via overrides; test-tooling advisories documented
+  - **AWAITING CONFIG:** nothing is actually deployed (needs Neon, Render, Vercel accounts); cookies across domains and Render free-plan sleep are documented risks
+
 ## In progress
 
 - Nothing
 
 ## Pending
 
-- Phase 9: Hardening and deploy (CI must start a Postgres service for the database tests)
 - Phase 10: Portfolio polish
-- Docs still to write as features land: `DEPLOYMENT.md` (`API.md`, `AUTHENTICATION.md`, `SECURITY.md` exist and grow each phase)
+- Docs still to write as features land: (`API.md`, `AUTHENTICATION.md`, `SECURITY.md` exist and grow each phase)
 - Email verification and password reset are deferred by the brief
 - Not built in Phase 3: workspace deletion, ownership transfer, emailing invitations (links are copied by hand), activity log paging
 - Not built in Phase 4: subtasks UI, attachments, board paging beyond 500 tasks, applying the merged-PR rule (needs Phases 5–6)

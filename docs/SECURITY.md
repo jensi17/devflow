@@ -45,3 +45,11 @@ This is a portfolio project. Please open a GitHub issue for security concerns.
 - Messages are ids only, never content; the client refetches through authorised REST calls.
 - Sockets are cut when the access token expires, so changed rights take effect within the token lifetime.
 - Incoming socket messages are capped at 10 kB and validated with Zod.
+
+## Hardening (Phase 9)
+
+- Production refuses to start with http origins, no trusted proxy or a placeholder JWT secret.
+- Every API response is `Cache-Control: no-store`; every request has a server-generated `X-Request-Id`.
+- A broad per-IP limit covers the whole API (health probes and the GitHub webhook are exempt by mount order); strict limits still protect login, register and refresh.
+- Production dependencies audited clean in CI (`pnpm audit --prod --audit-level=high`).
+- Readiness errors never reveal why the database is unreachable.

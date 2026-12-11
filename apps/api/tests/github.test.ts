@@ -658,7 +658,12 @@ describe('webhook registration', () => {
       `https://devflow.example.com/api/v1/webhooks/github/${row.id}`,
     );
     expect(hook.body.config.content_type).toBe('json');
-    expect(hook.body.events).toEqual(['push', 'pull_request', 'pull_request_review']);
+    expect(hook.body.events).toEqual([
+      'push',
+      'pull_request',
+      'pull_request_review',
+      'workflow_run',
+    ]);
     expect(row.webhookId).toBe(BigInt(hook.id));
     // The plaintext secret sent to GitHub is exactly what we stored (encrypted).
     expect(decryptSecret(row.webhookSecretEnc!, KEY)).toBe(hook.body.config.secret);

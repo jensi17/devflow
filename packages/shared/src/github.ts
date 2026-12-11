@@ -83,6 +83,17 @@ export interface LinkedCommitDto {
   committedAt: string;
 }
 
+/** The latest CI (GitHub Actions) run for a pull request's branch. */
+export interface CiRunDto {
+  name: string;
+  /** queued | in_progress | completed */
+  status: string;
+  /** success | failure | cancelled | ... (null until completed) */
+  conclusion: string | null;
+  url: string;
+  updatedAt: string;
+}
+
 export interface LinkedPullRequestDto {
   number: number;
   title: string;
@@ -90,6 +101,7 @@ export interface LinkedPullRequestDto {
   reviewStatus: 'NONE' | 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED';
   authorLogin: string;
   url: string;
+  ci: CiRunDto | null;
 }
 
 export interface TaskGitHubDto {

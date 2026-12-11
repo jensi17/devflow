@@ -27,7 +27,7 @@ A living checklist. Status is updated each phase; the full review happens in Pha
 | Project isolation: developers reach only their projects; cross-workspace ids give 404   | Done; tested on every project route                                                             |
 | Assignees and labels validated against the project, not trusted from the client         | Done (service layer)                                                                            |
 | Sign-out does not leave the previous user's page as the next login destination          | Done                                                                                            |
-| Webhook HMAC verification on raw body                                                   | Phase 6                                                                                         |
+| Webhook HMAC verification on raw body, constant-time, uniform 401                       | Done                                                                                            |
 | GitHub token encryption at rest (AES-256-GCM, random IV, tamper-detecting)              | Done                                                                                            |
 | OAuth `state`: signed, expiring, bound to a same-browser cookie (login-CSRF defence)    | Done                                                                                            |
 | GitHub repository chosen by the client is verified with GitHub using the caller's token | Done                                                                                            |

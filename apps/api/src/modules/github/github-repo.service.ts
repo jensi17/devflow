@@ -1,24 +1,36 @@
-import {
-  extractTaskKeys,
-  type ConnectRepositoryInput,
-  type ProjectRepositoryDto,
-  type SyncResultDto,
-  type TaskGitHubDto,
+import { randomBytes } from 'node:crypto';
+import type {
+  ConnectRepositoryInput,
+  ProjectRepositoryDto,
+  SyncResultDto,
+  TaskGitHubDto,
 } from '@devflow/shared';
 import { AppError, notFound } from '../../common/errors';
+import { encryptSecret } from '../../common/token-crypto';
+import type { Env } from '../../config/env';
+import { logger } from '../../config/logger';
 import type { GitHubRepository, Project } from '../../generated/prisma/client';
 import type { GitHubAccountService } from './github-account.service';
 import type { GitHubDataRepository } from './github.repository';
+import { isPublicUrl } from './public-url';
+import { taskRefsFor } from './task-refs';
 
-/** Connecting a GitHub repository to a project, syncing it, and reading task links. */
+/** The GitHub events the pipeline understands (see webhook.processor.ts). */
+export const WEBHOOK_EVENTS = ['push', 'pull_request', 'pull_request_review'];
+
+/** Connecting a GitHub repository to a project, syncing it, webhooks, and reading task links. */
 export class GitHubRepoService {
   constructor(
     private readonly data: GitHubDataRepository,
     private readonly accounts: GitHubAccountService,
+    private readonly env: Env,
   ) {}
 
   private async toDto(repo: GitHubRepository): Promise<ProjectRepositoryDto> {
-    const counts = await this.data.counts(repo.id);
+    const [counts, health] = await Promise.all([
+      this.data.counts(repo.id),
+      this.data.webhookHealth(repo.id),
+    ]);
     return {
       owner: repo.owner,
       name: repo.name,
@@ -26,6 +38,13 @@ export class GitHubRepoService {
       defaultBranch: repo.defaultBranch,
       commitCount: counts.commits,
       pullRequestCount: counts.pullRequests,
+      webhook: {
+        registered: repo.webhookId !== null,
+        publicUrlConfigured: isPublicUrl(this.env.API_PUBLIC_URL),
+        pendingEvents: health.pending,
+        failedEvents: health.failed,
+        lastEventAt: health.lastEventAt?.toISOString() ?? null,
+      },
     };
   }
 
@@ -65,7 +84,8 @@ export class GitHubRepoService {
     }
     let repo: GitHubRepository;
     try {
-      repo = await this.data.createRepository(project.id, info);
+      // Every repository gets its own random webhook secret, stored encrypted.
+      repo = await this.data.createRepository(project.id, info, this.newEncryptedSecret());
     } catch (err) {
       // The checks above can both pass for two simultaneous requests; the unique constraints
       // (one repository per project, one project per repository) then reject the loser.
@@ -78,13 +98,83 @@ export class GitHubRepoService {
       }
       throw err;
     }
+    // Live updates are a bonus: if GitHub cannot reach us (local development) or refuses, the
+    // repository is still connected and can be synced by hand.
+    repo = await this.tryRegisterWebhook(repo, userId);
     const result = sync ? await this.runSync(project, repo, userId) : null;
     return { repository: await this.toDto(repo), sync: result };
   }
 
-  async disconnect(project: Project): Promise<void> {
+  private newEncryptedSecret(): string {
+    return encryptSecret(randomBytes(32).toString('hex'), this.env.TOKEN_ENCRYPTION_KEY!);
+  }
+
+  /** Never throws: returns the repository, with `webhookId` set when registration worked. */
+  private async tryRegisterWebhook(
+    repo: GitHubRepository,
+    userId: string,
+  ): Promise<GitHubRepository> {
+    try {
+      return await this.registerWebhookFor(repo, userId);
+    } catch (err) {
+      logger.info(
+        { repositoryId: repo.id, reason: err instanceof AppError ? err.code : 'unknown' },
+        'Webhook not registered at connect time',
+      );
+      return repo;
+    }
+  }
+
+  /** (Re)creates the webhook on GitHub with a fresh secret. */
+  private async registerWebhookFor(
+    repo: GitHubRepository,
+    userId: string,
+  ): Promise<GitHubRepository> {
+    if (!isPublicUrl(this.env.API_PUBLIC_URL)) {
+      // AWAITING CONFIG: GitHub's servers cannot call localhost.
+      throw new AppError(
+        409,
+        'WEBHOOK_URL_NOT_PUBLIC',
+        'GitHub cannot reach this server. Set API_PUBLIC_URL to a public https address (or use a tunnel) first.',
+      );
+    }
+    const client = await this.accounts.clientFor(userId);
+    // Replace an old hook instead of stacking duplicates (best effort: it may already be gone).
+    if (repo.webhookId !== null) {
+      await client
+        .deleteWebhook(repo.owner, repo.name, Number(repo.webhookId))
+        .catch(() => undefined);
+    }
+    const secret = randomBytes(32).toString('hex');
+    const hook = await client.createWebhook(repo.owner, repo.name, {
+      url: `${this.env.API_PUBLIC_URL}/api/v1/webhooks/github/${repo.id}`,
+      secret,
+      events: WEBHOOK_EVENTS,
+    });
+    const encrypted = encryptSecret(secret, this.env.TOKEN_ENCRYPTION_KEY!);
+    await this.data.setWebhook(repo.id, hook.id, encrypted);
+    return { ...repo, webhookId: BigInt(hook.id), webhookSecretEnc: encrypted };
+  }
+
+  async registerWebhook(project: Project, userId: string): Promise<ProjectRepositoryDto> {
     const repo = await this.data.findRepositoryByProject(project.id);
     if (!repo) throw notFound('No repository is connected to this project');
+    return this.toDto(await this.registerWebhookFor(repo, userId));
+  }
+
+  async disconnect(project: Project, userId: string): Promise<void> {
+    const repo = await this.data.findRepositoryByProject(project.id);
+    if (!repo) throw notFound('No repository is connected to this project');
+    // Remove our hook from GitHub too, so it stops sending events to a repository we forgot.
+    // Best effort: the user may have no token, or the hook may already be deleted.
+    if (repo.webhookId !== null) {
+      try {
+        const client = await this.accounts.clientFor(userId);
+        await client.deleteWebhook(repo.owner, repo.name, Number(repo.webhookId));
+      } catch {
+        logger.info({ repositoryId: repo.id }, 'Could not delete the GitHub webhook on unlink');
+      }
+    }
     await this.data.deleteRepository(repo.id);
   }
 
@@ -104,18 +194,15 @@ export class GitHubRepoService {
       client.listCommits(repo.owner, repo.name),
       client.listPulls(repo.owner, repo.name),
     ]);
-    // Only keys that carry THIS project's key count: `OTHER-5` or `UTF-8` never link anything here.
-    const refsFor = (text: string) =>
-      extractTaskKeys(text)
-        .filter((r) => r.projectKey === project.key)
-        .map((r) => r.number);
 
+    // A manual sync only records history. It never applies the "when a PR is merged" rule
+    // (`newlyMerged` is ignored), otherwise connecting a repository would move every old task.
     const { linksCreated } = await this.data.saveSync({
       repositoryId: repo.id,
       projectId: project.id,
       commits,
       pulls,
-      refsFor,
+      refsFor: taskRefsFor(project.key),
     });
     return { commits: commits.length, pullRequests: pulls.length, linksCreated };
   }

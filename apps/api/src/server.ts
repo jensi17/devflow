@@ -10,22 +10,34 @@ import { createApp } from './app';
 import { loadEnv } from './config/env';
 import { logger } from './config/logger';
 import { createPrismaClient } from './db/client';
+import { startWebhookRuntime } from './modules/webhooks/webhook.runtime';
 
 const env = loadEnv();
 const prisma = createPrismaClient(env.DATABASE_URL);
-const app = createApp(env, { prisma });
 
-const server = app.listen(env.PORT, () => {
-  logger.info(`DevFlow API listening on port ${env.PORT} (${env.NODE_ENV})`);
-});
+async function main() {
+  // The queue must exist before the app, because the webhook route enqueues into it.
+  const runtime = await startWebhookRuntime({ env, prisma });
+  const app = createApp(env, { prisma, queue: runtime.queue });
 
-// Close the HTTP server and the database pool cleanly on Ctrl+C or a platform restart.
-async function shutdown(signal: string): Promise<void> {
-  logger.info(`${signal} received, shutting down`);
-  server.close(async () => {
-    await prisma.$disconnect();
-    process.exit(0);
+  const server = app.listen(env.PORT, () => {
+    logger.info(`DevFlow API listening on port ${env.PORT} (${env.NODE_ENV})`);
   });
+
+  // Stop taking requests, let the worker finish its current job, then close the database pool.
+  async function shutdown(signal: string): Promise<void> {
+    logger.info(`${signal} received, shutting down`);
+    server.close(async () => {
+      await runtime.stop();
+      await prisma.$disconnect();
+      process.exit(0);
+    });
+  }
+  process.on('SIGINT', () => void shutdown('SIGINT'));
+  process.on('SIGTERM', () => void shutdown('SIGTERM'));
 }
-process.on('SIGINT', () => void shutdown('SIGINT'));
-process.on('SIGTERM', () => void shutdown('SIGTERM'));
+
+main().catch((err) => {
+  logger.error({ err }, 'Failed to start');
+  process.exit(1);
+});

@@ -64,6 +64,15 @@ export interface ProjectRepositoryDto {
   defaultBranch: string;
   commitCount: number;
   pullRequestCount: number;
+  webhook: {
+    /** True once GitHub has been told to send events to us. */
+    registered: boolean;
+    /** False while API_PUBLIC_URL is not a public https address (GitHub cannot reach it). */
+    publicUrlConfigured: boolean;
+    pendingEvents: number;
+    failedEvents: number;
+    lastEventAt: string | null;
+  };
 }
 
 export interface LinkedCommitDto {

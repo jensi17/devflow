@@ -45,18 +45,23 @@
   - **AWAITING CONFIG:** the real GitHub round trip is untested until an OAuth app is registered (setup steps in the doc)
   - Found while testing: the seed had linked a repo to DEV and the database allowed two repos per project, so I added a unique constraint
 
+- **Phase 6 – Webhook pipeline**
+  - Signed receiver (raw body, constant-time HMAC), outbox, pg-boss worker with retries, minute sweeper, push/PR/review processing, merged-PR rule, per-repository encrypted secret and hook registration (see `docs/WEBHOOKS.md`)
+  - 67 new tests (287 total) incl. one real pg-boss round trip; 10 mutation checks each made a test fail
+  - Web: live-updates status and register button in project settings
+  - **AWAITING CONFIG:** real GitHub deliveries need a public `API_PUBLIC_URL` (tunnel or deploy) and the OAuth app
+
 ## In progress
 
 - Nothing
 
 ## Pending
 
-- Phase 6: Webhook pipeline
 - Phase 7: Real-time and notifications
 - Phase 8: CI monitoring and analytics
 - Phase 9: Hardening and deploy (CI must start a Postgres service for the database tests)
 - Phase 10: Portfolio polish
-- Docs still to write as features land: `WEBHOOKS.md`, `DEPLOYMENT.md` (`API.md`, `AUTHENTICATION.md`, `SECURITY.md` exist and grow each phase)
+- Docs still to write as features land: `DEPLOYMENT.md` (`API.md`, `AUTHENTICATION.md`, `SECURITY.md` exist and grow each phase)
 - Email verification and password reset are deferred by the brief
 - Not built in Phase 3: workspace deletion, ownership transfer, emailing invitations (links are copied by hand), activity log paging
 - Phase 8: replace the in-memory rate-limit store with Upstash Redis (keep in-memory as the fallback)

@@ -28,6 +28,8 @@ export interface GitHubCommitInfo {
   authorLogin: string | null;
   url: string;
   committedAt: string;
+  /** Only known for webhook pushes (the list API does not say which branch). */
+  branch?: string | null;
 }
 
 export interface GitHubPullInfo {
@@ -40,6 +42,8 @@ export interface GitHubPullInfo {
   url: string;
   mergedAt: string | null;
   updatedAt: string;
+  /** Only present in webhook payloads. Searched for task keys ("Closes DEV-4"). */
+  body?: string | null;
 }
 
 type FetchFn = typeof fetch;
@@ -55,11 +59,18 @@ export class GitHubClient {
     private readonly fetchFn: FetchFn = fetch,
   ) {}
 
-  private async get<T>(path: string): Promise<T> {
+  private get<T>(path: string): Promise<T> {
+    return this.request<T>('GET', path);
+  }
+
+  private async request<T>(method: string, path: string, body?: object): Promise<T> {
     let res: Response;
     try {
       res = await this.fetchFn(`${API}${path}`, {
+        method,
+        body: body === undefined ? undefined : JSON.stringify(body),
         headers: {
+          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
           Authorization: `Bearer ${this.token}`,
           Accept: 'application/vnd.github+json',
           'X-GitHub-Api-Version': '2022-11-28',
@@ -77,8 +88,26 @@ export class GitHubClient {
         'Your GitHub connection has expired or was revoked. Reconnect GitHub.',
       );
     }
-    if (res.status === 403 || res.status === 429) {
+    // 403 is ambiguous on GitHub: a rate limit, or "you may not do this". The header tells them apart.
+    if (
+      res.status === 429 ||
+      (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0')
+    ) {
       throw new AppError(429, 'GITHUB_RATE_LIMITED', 'GitHub rate limit reached. Try again later.');
+    }
+    if (res.status === 403) {
+      throw new AppError(
+        403,
+        'GITHUB_FORBIDDEN',
+        'GitHub says your account is not allowed to do that (admin access to the repository is needed).',
+      );
+    }
+    if (res.status === 422) {
+      throw new AppError(
+        422,
+        'GITHUB_REJECTED',
+        'GitHub rejected the request (for example the webhook already exists).',
+      );
     }
     if (res.status === 404) {
       throw new AppError(404, 'NOT_FOUND', 'Repository not found or not accessible.');
@@ -86,7 +115,34 @@ export class GitHubClient {
     if (!res.ok) {
       throw new AppError(502, 'GITHUB_UNAVAILABLE', 'GitHub returned an error. Try again shortly.');
     }
+    if (res.status === 204) return undefined as T;
     return (await res.json()) as T;
+  }
+
+  /** Registers our webhook on the repository. Needs admin access to it. */
+  async createWebhook(
+    owner: string,
+    name: string,
+    input: { url: string; secret: string; events: string[] },
+  ): Promise<{ id: number }> {
+    const hook = await this.request<{ id: number }>(
+      'POST',
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/hooks`,
+      {
+        name: 'web',
+        active: true,
+        events: input.events,
+        config: { url: input.url, content_type: 'json', secret: input.secret, insecure_ssl: '0' },
+      },
+    );
+    return { id: hook.id };
+  }
+
+  async deleteWebhook(owner: string, name: string, hookId: number): Promise<void> {
+    await this.request<void>(
+      'DELETE',
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/hooks/${hookId}`,
+    );
   }
 
   async getViewer(): Promise<GitHubViewer> {

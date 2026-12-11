@@ -1,4 +1,9 @@
-import type { GitHubAccount, GitHubRepository, PrismaClient } from '../../generated/prisma/client';
+import type {
+  GitHubAccount,
+  GitHubRepository,
+  GitHubWorkflowRun,
+  PrismaClient,
+} from '../../generated/prisma/client';
 import type { GitHubCommitInfo, GitHubPullInfo, GitHubRepoInfo } from './github.client';
 import type { TaskStatus } from '../../generated/prisma/enums';
 import { computeReviewStatus, type ReviewState } from '../webhooks/review-status';
@@ -348,6 +353,68 @@ export class GitHubDataRepository {
     const links = await this.prisma.taskGitHubLink.findMany({
       where: {
         pullRequest: { repositoryId, number: prNumber },
+        task: { deletedAt: null },
+      },
+      select: {
+        task: { select: { id: true, status: true, number: true, title: true, assigneeId: true } },
+      },
+    });
+    return links.map(({ task }) => task);
+  }
+
+  // ───── CI (GitHub Actions) ─────
+
+  /**
+   * Stores a workflow run. Like pull requests, an older update never overwrites a newer one, so
+   * out-of-order deliveries (queued arriving after completed) cannot move a run backwards.
+   * Returns false when the incoming data was stale and ignored.
+   */
+  async saveWorkflowRun(
+    repositoryId: string,
+    run: {
+      githubRunId: number;
+      name: string;
+      status: string;
+      conclusion: string | null;
+      branch: string | null;
+      headSha: string;
+      url: string;
+      runStartedAt: Date | null;
+      githubUpdatedAt: Date;
+    },
+  ): Promise<boolean> {
+    const existing = await this.prisma.gitHubWorkflowRun.findUnique({
+      where: { githubRunId: BigInt(run.githubRunId) },
+      select: { githubUpdatedAt: true },
+    });
+    if (existing && existing.githubUpdatedAt > run.githubUpdatedAt) return false;
+    const data = { ...run, githubRunId: BigInt(run.githubRunId), repositoryId };
+    await this.prisma.gitHubWorkflowRun.upsert({
+      where: { githubRunId: data.githubRunId },
+      create: data,
+      update: data,
+    });
+    return true;
+  }
+
+  /** The newest run for each of the given branches. */
+  async latestRunsByBranch(repositoryId: string, branches: string[]) {
+    if (branches.length === 0) return new Map<string, GitHubWorkflowRun>();
+    const runs = await this.prisma.gitHubWorkflowRun.findMany({
+      where: { repositoryId, branch: { in: branches } },
+      orderBy: { githubUpdatedAt: 'desc' },
+      take: 200,
+    });
+    const latest = new Map<string, GitHubWorkflowRun>();
+    for (const r of runs) if (r.branch && !latest.has(r.branch)) latest.set(r.branch, r);
+    return latest;
+  }
+
+  /** Live tasks linked to OPEN pull requests from this branch: who to tell when its CI fails. */
+  async tasksLinkedToBranch(repositoryId: string, branch: string): Promise<MovedTask[]> {
+    const links = await this.prisma.taskGitHubLink.findMany({
+      where: {
+        pullRequest: { repositoryId, headBranch: branch, state: 'OPEN' },
         task: { deletedAt: null },
       },
       select: {

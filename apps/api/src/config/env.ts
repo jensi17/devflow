@@ -22,6 +22,10 @@ const envSchema = z.object({
 
   // Max login/register attempts per IP per 15 minutes (refresh gets 3x this).
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+  // --- Upstash Redis (Phase 8). Optional: without it, rate limits and the cache are kept in this
+  // process's memory (fine for one server). Empty strings count as unset.
+  UPSTASH_REDIS_REST_URL: optional(z.string().url()),
+  UPSTASH_REDIS_REST_TOKEN: optional(z.string().min(1)),
   // Set to "true" when running behind one reverse proxy (Render) so req.ip is the real client.
   TRUST_PROXY: booleanString,
 

@@ -18,7 +18,7 @@ A living checklist. Status is updated each phase; the full review happens in Pha
 | Refresh token rotation, hashed storage, family revocation on reuse                      | Done                                                                                            |
 | httpOnly + Secure + SameSite refresh cookie, path-scoped                                | Done                                                                                            |
 | CSRF header check on cookie-authenticated routes                                        | Done                                                                                            |
-| Auth rate limiting (in memory)                                                          | Done; Redis-backed in Phase 8                                                                   |
+| Auth rate limiting (Upstash Redis, in-memory fallback)                                  | Done                                                                                            |
 | Workspace role checked from the database on every request, 404 for non-members          | Done, applied to all workspace routes                                                           |
 | Workspace isolation tests on real endpoints                                             | Done for workspaces; each later module must add its own                                         |
 | Invitation tokens: 256-bit random, hashed at rest, single use, expiring                 | Done                                                                                            |

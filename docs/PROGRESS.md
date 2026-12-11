@@ -57,19 +57,23 @@
   - Checked in a browser: a task assigned and moved from another session showed up live
   - Single API process only; multi-instance needs the Redis adapter (later)
 
+- **Phase 8 – CI monitoring and analytics**
+  - `workflow_run` events through the webhook pipeline; CI result on linked PRs; `CI_FAILED` notification; project analytics API and page (status counts, throughput, lead time, PR and CI numbers) cached 60 s (see `docs/ANALYTICS_AND_CI.md`)
+  - Rate limiting and the cache use Upstash Redis with an in-memory fallback and a 30 s cool-down after failures
+  - 29 new tests (338 total); 14 mutation checks each made a test fail
+  - **AWAITING CONFIG:** real Upstash database and real GitHub Actions deliveries are untested; hooks created before this phase must be re-registered to receive `workflow_run`
+
 ## In progress
 
 - Nothing
 
 ## Pending
 
-- Phase 8: CI monitoring and analytics
 - Phase 9: Hardening and deploy (CI must start a Postgres service for the database tests)
 - Phase 10: Portfolio polish
 - Docs still to write as features land: `DEPLOYMENT.md` (`API.md`, `AUTHENTICATION.md`, `SECURITY.md` exist and grow each phase)
 - Email verification and password reset are deferred by the brief
 - Not built in Phase 3: workspace deletion, ownership transfer, emailing invitations (links are copied by hand), activity log paging
-- Phase 8: replace the in-memory rate-limit store with Upstash Redis (keep in-memory as the fallback)
 - Not built in Phase 4: subtasks UI, attachments, board paging beyond 500 tasks, applying the merged-PR rule (needs Phases 5–6)
 
 ## Blocked

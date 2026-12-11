@@ -4,6 +4,16 @@ import { useQuery } from '@tanstack/react-query';
 import { describeAuthError } from '@/lib/auth-errors';
 import { getTaskGitHub, githubKeys } from '@/lib/github';
 
+const CI_STYLE = {
+  success: 'bg-green-100 text-green-800',
+  failure: 'bg-red-100 text-red-800',
+} as const;
+
+/** One short label for a CI run: result when finished, otherwise its state. */
+function ciLabel(ci: { status: string; conclusion: string | null }) {
+  return ci.status === 'completed' ? (ci.conclusion ?? 'completed') : ci.status.replace('_', ' ');
+}
+
 const PR_STYLE = {
   OPEN: 'bg-green-100 text-green-800',
   MERGED: 'bg-purple-100 text-purple-800',
@@ -47,6 +57,19 @@ export function TaskGitHub({
             <a href={p.url} target="_blank" rel="noreferrer" className="break-words underline">
               #{p.number} {p.title}
             </a>
+            {p.ci && (
+              <a
+                href={p.ci.url}
+                target="_blank"
+                rel="noreferrer"
+                title={`${p.ci.name}: ${ciLabel(p.ci)}`}
+                className={`rounded px-1.5 py-0.5 text-xs ${
+                  CI_STYLE[p.ci.conclusion as keyof typeof CI_STYLE] ?? 'bg-muted'
+                }`}
+              >
+                CI {ciLabel(p.ci)}
+              </a>
+            )}
           </li>
         ))}
         {commits.map((c) => (

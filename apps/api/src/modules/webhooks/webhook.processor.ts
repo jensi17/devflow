@@ -29,6 +29,22 @@ const pullObject = z.object({
   user: z.object({ login: z.string() }).nullish(),
 });
 
+const workflowRunPayload = z.object({
+  action: z.string(),
+  repository: repoRef,
+  workflow_run: z.object({
+    id: z.number(),
+    name: z.string().nullish(),
+    status: z.string(),
+    conclusion: z.string().nullish(),
+    head_branch: z.string().nullish(),
+    head_sha: z.string(),
+    html_url: z.string(),
+    run_started_at: z.string().nullish(),
+    updated_at: z.string(),
+  }),
+});
+
 const pushPayload = z.object({
   ref: z.string(),
   deleted: z.boolean().optional(),
@@ -142,6 +158,8 @@ export class WebhookProcessor {
         return this.onPullRequest(repo, parse(pullPayload, event.payload), event.eventId);
       case 'pull_request_review':
         return this.onReview(repo, parse(reviewPayload, event.payload), event.eventId);
+      case 'workflow_run':
+        return this.onWorkflowRun(repo, parse(workflowRunPayload, event.payload), event.eventId);
       default:
         return; // ping and events we did not subscribe to are acknowledged and ignored
     }
@@ -175,6 +193,33 @@ export class WebhookProcessor {
       pulls: [],
       refsFor: taskRefsFor(repo.project.key),
     });
+  }
+
+  private async onWorkflowRun(repo: Repo, p: z.infer<typeof workflowRunPayload>, eventId: string) {
+    this.assertSameRepository(repo, p.repository.id);
+    const run = p.workflow_run;
+    const stored = await this.data.saveWorkflowRun(repo.id, {
+      githubRunId: run.id,
+      name: run.name ?? 'workflow',
+      status: run.status,
+      conclusion: run.conclusion ?? null,
+      branch: run.head_branch ?? null,
+      headSha: run.head_sha,
+      url: run.html_url,
+      runStartedAt: run.run_started_at ? new Date(run.run_started_at) : null,
+      githubUpdatedAt: new Date(run.updated_at),
+    });
+    // A stale delivery changed nothing, so it must not announce anything either.
+    if (!stored || run.status !== 'completed' || run.conclusion !== 'failure' || !run.head_branch) {
+      return;
+    }
+    const tasks = await this.data.tasksLinkedToBranch(repo.id, run.head_branch);
+    await this.notifyAssignees(repo, tasks, (t) => ({
+      type: 'CI_FAILED',
+      title: `CI failed on ${repo.project.key}-${t.number}`,
+      body: `${run.name ?? 'workflow'} on ${run.head_branch}`,
+      dedupeKey: `ci-failed:${eventId}:${t.id}`,
+    }));
   }
 
   private async onPullRequest(repo: Repo, p: z.infer<typeof pullPayload>, eventId: string) {

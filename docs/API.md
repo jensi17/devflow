@@ -133,3 +133,11 @@ New GitHub error codes: `GITHUB_FORBIDDEN` (403, e.g. no admin rights to create 
 | POST   | `/notifications/read-all` | any user | Mark all read                                     |
 
 Socket.IO is served from the same origin at `/socket.io`; see `REALTIME.md`.
+
+## Analytics (Phase 8)
+
+| Method | Path                                    | Auth                       | Purpose                                                     |
+| ------ | --------------------------------------- | -------------------------- | ----------------------------------------------------------- |
+| GET    | `/workspaces/:ws/projects/:p/analytics` | Developer (project member) | Task, throughput, lead-time, PR and CI numbers; cached 60 s |
+
+Linked pull requests in `GET /p/tasks/:taskId/github` now carry `ci` (latest run on the PR's branch, or `null`). New notification type: `CI_FAILED`.

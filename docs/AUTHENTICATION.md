@@ -67,7 +67,7 @@ Applying it to real routes happens in Phase 3. It is tested now with a throwaway
 - **Access tokens are stateless**, so a logged-out user's access token stays valid for up to 15 minutes. Accepted for simplicity; the lifetime is short on purpose.
 - **A refresh race counts as theft.** Two simultaneous refreshes with one cookie sign the user out. The web client prevents this by sharing one in-flight refresh request. A grace window would soften it at the cost of weaker reuse detection.
 - **Sign-up reveals whether an email is registered** (`EMAIL_TAKEN`). That is standard UX; the rate limiter slows enumeration.
-- **Rate limits are in memory** (per process) until Phase 8 moves them to Upstash Redis with this version as the fallback. Limits are per IP: 20 login/register and 60 refresh attempts per 15 minutes by default.
+- **Rate limits** use Upstash Redis when configured (shared across instances) and fall back to in-memory (per process) when it is missing or down; see `ANALYTICS_AND_CI.md`. Limits are per IP: 20 login/register and 60 refresh attempts per 15 minutes by default.
 - **Not built yet** (deferred by the brief): email verification and password reset.
 
 ## Configuration

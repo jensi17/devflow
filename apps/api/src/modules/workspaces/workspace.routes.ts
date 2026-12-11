@@ -6,6 +6,7 @@ import {
   updateMemberRoleSchema,
   updateWorkspaceSchema,
 } from '@devflow/shared';
+import type { Redis } from '../../common/redis';
 import { createAuthLimiters } from '../../common/rate-limit';
 import { validateBody } from '../../common/validate';
 import type { Env } from '../../config/env';
@@ -23,10 +24,14 @@ import { WorkspaceService } from './workspace.service';
  *
  * Minimum roles: DEVELOPER read, MANAGER invitations and activity, ADMIN rename and member roles.
  */
-export function createWorkspaceRouter(deps: { prisma: PrismaClient; env: Env }): Router {
+export function createWorkspaceRouter(deps: {
+  prisma: PrismaClient;
+  env: Env;
+  redis?: Redis | null;
+}): Router {
   const { prisma, env } = deps;
   const controller = new WorkspaceController(new WorkspaceService(new WorkspaceRepository(prisma)));
-  const limits = createAuthLimiters(env);
+  const limits = createAuthLimiters(env, deps.redis);
   const auth = authenticate(env);
   const role = (minimum: WorkspaceRole) => [auth, requireWorkspaceRole(prisma, minimum)];
   const router = Router();

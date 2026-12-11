@@ -16,7 +16,7 @@ import { isPublicUrl } from './public-url';
 import { taskRefsFor } from './task-refs';
 
 /** The GitHub events the pipeline understands (see webhook.processor.ts). */
-export const WEBHOOK_EVENTS = ['push', 'pull_request', 'pull_request_review'];
+export const WEBHOOK_EVENTS = ['push', 'pull_request', 'pull_request_review', 'workflow_run'];
 
 /** Connecting a GitHub repository to a project, syncing it, webhooks, and reading task links. */
 export class GitHubRepoService {
@@ -211,6 +211,13 @@ export class GitHubRepoService {
     // The task must be a live task of the project that was already authorised for this request.
     if (!(await this.data.findTaskInProject(project.id, taskId))) throw notFound('Task not found');
     const { commits, pullRequests } = await this.data.linksForTask(taskId);
+    const repo = await this.data.findRepositoryByProject(project.id);
+    const runs = repo
+      ? await this.data.latestRunsByBranch(
+          repo.id,
+          pullRequests.map((p) => p.headBranch),
+        )
+      : new Map();
     return {
       commits: commits.map((c) => ({
         sha: c.sha,
@@ -226,6 +233,15 @@ export class GitHubRepoService {
         reviewStatus: p.reviewStatus,
         authorLogin: p.authorLogin,
         url: p.url,
+        ci: runs.get(p.headBranch)
+          ? {
+              name: runs.get(p.headBranch)!.name,
+              status: runs.get(p.headBranch)!.status,
+              conclusion: runs.get(p.headBranch)!.conclusion,
+              url: runs.get(p.headBranch)!.url,
+              updatedAt: runs.get(p.headBranch)!.githubUpdatedAt.toISOString(),
+            }
+          : null,
       })),
     };
   }

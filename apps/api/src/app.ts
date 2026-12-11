@@ -6,6 +6,8 @@ import pinoHttp from 'pino-http';
 import swaggerUi from 'swagger-ui-express';
 import { openApiSpec } from './docs/openapi';
 import { errorHandler, notFoundHandler } from './common/error-handler';
+import { FallbackCache, type Cache } from './common/cache';
+import { createRedis, type Redis } from './common/redis';
 import type { Env } from './config/env';
 import { logger } from './config/logger';
 import type { PrismaClient } from './generated/prisma/client';
@@ -14,6 +16,7 @@ import { createGitHubRouter } from './modules/github/github.routes';
 import { disabledQueue, type JobQueue } from './modules/webhooks/job-queue';
 import { createWebhookRouter } from './modules/webhooks/webhook.routes';
 import { healthRouter } from './modules/health/health.routes';
+import { createAnalyticsRouter } from './modules/analytics/analytics.routes';
 import { NotificationRepository } from './modules/notifications/notification.repository';
 import { createNotificationRouter } from './modules/notifications/notification.routes';
 import { NotificationService } from './modules/notifications/notification.service';
@@ -22,6 +25,9 @@ import { createProjectRouter } from './modules/projects/project.routes';
 import { createWorkspaceRouter } from './modules/workspaces/workspace.routes';
 
 export interface AppDeps {
+  /** Replaces the Redis client (tests); normally built from the Upstash env vars. */
+  redis?: Redis | null;
+  cache?: Cache;
   prisma: PrismaClient;
   /** Replaces the global `fetch` for calls to GitHub. Only tests set this. */
   fetchFn?: typeof fetch;
@@ -39,6 +45,10 @@ export function createApp(env: Env, deps: AppDeps): Express {
   // Behind Render's proxy, req.ip would be the proxy's address and rate limiting would
   // treat every user as one client. Only enable when we really sit behind one proxy.
   if (env.TRUST_PROXY) app.set('trust proxy', 1);
+
+  // One Redis client (or none) shared by rate limiting and the cache.
+  const redis = deps.redis === undefined ? createRedis(env, deps.fetchFn) : deps.redis;
+  const cache = deps.cache ?? new FallbackCache(redis);
 
   app.use(pinoHttp({ logger }));
 
@@ -66,12 +76,13 @@ export function createApp(env: Env, deps: AppDeps): Express {
   app.use(cookieParser());
 
   app.use('/api/v1', healthRouter);
-  app.use('/api/v1/auth', createAuthRouter({ prisma: deps.prisma, env }));
-  app.use('/api/v1', createWorkspaceRouter({ prisma: deps.prisma, env }));
+  app.use('/api/v1/auth', createAuthRouter({ prisma: deps.prisma, env, redis }));
+  app.use('/api/v1', createWorkspaceRouter({ prisma: deps.prisma, env, redis }));
   const notifications = new NotificationService(
     new NotificationRepository(deps.prisma),
     deps.bus ?? noopBus,
   );
+  app.use('/api/v1', createAnalyticsRouter({ prisma: deps.prisma, env, cache }));
   app.use('/api/v1', createNotificationRouter({ env, notifications }));
   app.use(
     '/api/v1',

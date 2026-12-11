@@ -6,12 +6,15 @@ import type {
   TaskDto,
   UpdateTaskInput,
 } from '@devflow/shared';
+import { randomUUID } from 'node:crypto';
 import { AppError, notFound } from '../../common/errors';
 import type { Project } from '../../generated/prisma/client';
 import type { WorkspaceRole } from '../../generated/prisma/enums';
+import type { NotificationService } from '../notifications/notification.service';
 import type { ProjectRepository } from '../projects/project.repository';
 import { toLabelDto } from '../projects/project.service';
 import { hasAtLeastRole } from '../rbac/roles';
+import { noopBus, type RealtimeBus } from '../realtime/realtime.bus';
 import type {
   CommentRow,
   TaskActivityRow,
@@ -88,7 +91,40 @@ export class TaskService {
   constructor(
     private readonly tasks: TaskRepository,
     private readonly projects: ProjectRepository,
+    private readonly notifications: Pick<NotificationService, 'notify'> = {
+      notify: async () => {},
+    },
+    private readonly bus: RealtimeBus = noopBus,
   ) {}
+
+  private changed(
+    ctx: TaskContext,
+    taskId: string,
+    change: 'created' | 'updated' | 'moved' | 'deleted',
+  ) {
+    this.bus.taskChanged({ projectId: ctx.project.id, taskId, change, actorId: ctx.userId });
+  }
+
+  /** Tell a person they were given a task. Never notify someone about their own action. */
+  private async notifyAssigned(
+    ctx: TaskContext,
+    task: TaskRow,
+    assigneeId: string | null | undefined,
+  ) {
+    if (!assigneeId || assigneeId === ctx.userId) return;
+    const key = `${ctx.project.key}-${task.number}`;
+    await this.notifications.notify([
+      {
+        workspaceId: ctx.project.workspaceId,
+        userId: assigneeId,
+        type: 'TASK_ASSIGNED',
+        title: `You were assigned ${key}`,
+        body: task.title,
+        data: { projectId: ctx.project.id, taskId: task.id, taskKey: key },
+        dedupeKey: `assigned:${task.id}:${randomUUID()}`,
+      },
+    ]);
+  }
 
   private async load(ctx: TaskContext, taskId: string): Promise<TaskRow> {
     const task = await this.tasks.find(ctx.project.id, taskId);
@@ -145,6 +181,8 @@ export class TaskService {
       dueDate: toDate(input.dueDate) ?? null,
       labelIds,
     });
+    await this.notifyAssigned(ctx, task, input.assigneeId);
+    this.changed(ctx, task.id, 'created');
     return toTaskDto(task, ctx.project.key);
   }
 
@@ -159,7 +197,13 @@ export class TaskService {
       labelIds: input.labelIds ? [...new Set(input.labelIds)] : undefined,
       dueDate: toDate(input.dueDate),
     };
-    return toTaskDto(await this.tasks.update(task, patch, ctx.userId), ctx.project.key);
+    const updated = await this.tasks.update(task, patch, ctx.userId);
+    // Only a REAL change of assignee notifies; saving the form with the same assignee does not.
+    if (input.assigneeId !== undefined && input.assigneeId !== task.assigneeId) {
+      await this.notifyAssigned(ctx, updated, input.assigneeId);
+    }
+    this.changed(ctx, taskId, 'updated');
+    return toTaskDto(updated, ctx.project.key);
   }
 
   async move(ctx: TaskContext, taskId: string, input: MoveTaskInput): Promise<TaskDto> {
@@ -179,6 +223,7 @@ export class TaskService {
         afterTaskId: 'Not a card in the target column',
       });
     }
+    this.changed(ctx, taskId, 'moved');
     return toTaskDto(result.task, ctx.project.key);
   }
 
@@ -189,6 +234,7 @@ export class TaskService {
     if (!(await this.tasks.softDelete(ctx.project.id, taskId, ctx.userId))) {
       throw notFound('Task not found');
     }
+    this.changed(ctx, taskId, 'deleted');
   }
 
   // ───────────── Comments ─────────────
@@ -199,8 +245,24 @@ export class TaskService {
   }
 
   async addComment(ctx: TaskContext, taskId: string, body: string): Promise<CommentDto> {
-    await this.load(ctx, taskId);
-    return toCommentDto(await this.tasks.addComment(taskId, ctx.userId, body));
+    const task = await this.load(ctx, taskId);
+    const comment = await this.tasks.addComment(taskId, ctx.userId, body);
+    const key = `${ctx.project.key}-${task.number}`;
+    const people = new Set([task.assigneeId, task.creatorId]);
+    people.delete(null);
+    people.delete(ctx.userId);
+    await this.notifications.notify(
+      [...people].map((userId) => ({
+        workspaceId: ctx.project.workspaceId,
+        userId: userId!,
+        type: 'TASK_COMMENTED',
+        title: `New comment on ${key}`,
+        body: body.length > 140 ? `${body.slice(0, 137)}...` : body,
+        data: { projectId: ctx.project.id, taskId, taskKey: key },
+        dedupeKey: `comment:${comment.id}`,
+      })),
+    );
+    return toCommentDto(comment);
   }
 
   /** Only the author can edit their comment. */

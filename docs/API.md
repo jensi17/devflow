@@ -123,3 +123,13 @@ GitHub endpoints (see `docs/GITHUB_INTEGRATION.md`). `/p` is `/workspaces/:works
 | 503    | `GITHUB_NOT_CONFIGURED`  | No `TOKEN_ENCRYPTION_KEY`                                              |
 
 New GitHub error codes: `GITHUB_FORBIDDEN` (403, e.g. no admin rights to create a hook), `GITHUB_REJECTED` (422). Repository DTOs now include `webhook: { registered, publicUrlConfigured, pendingEvents, failedEvents, lastEventAt }`.
+
+## Notifications (Phase 7)
+
+| Method | Path                      | Auth     | Purpose                                           |
+| ------ | ------------------------- | -------- | ------------------------------------------------- |
+| GET    | `/notifications`          | any user | Latest 50 of your notifications and `unreadCount` |
+| POST   | `/notifications/:id/read` | any user | Mark one read (404 if not yours)                  |
+| POST   | `/notifications/read-all` | any user | Mark all read                                     |
+
+Socket.IO is served from the same origin at `/socket.io`; see `REALTIME.md`.

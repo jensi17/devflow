@@ -167,6 +167,7 @@ beforeEach(() => {
 });
 afterAll(async () => {
   await ghPrisma.$disconnect();
+  await prisma.$disconnect();
 });
 
 describe('not configured (AWAITING CONFIG)', () => {

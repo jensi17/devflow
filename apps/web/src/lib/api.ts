@@ -24,6 +24,8 @@ export function setAccessToken(token: string | null): void {
   accessToken = token;
 }
 
+export const getAccessToken = (): string | null => accessToken;
+
 type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 async function rawRequest<T>(

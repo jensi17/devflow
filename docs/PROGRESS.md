@@ -51,13 +51,18 @@
   - Web: live-updates status and register button in project settings
   - **AWAITING CONFIG:** real GitHub deliveries need a public `API_PUBLIC_URL` (tunnel or deploy) and the OAuth app
 
+- **Phase 7 – Real-time and notifications**
+  - Socket.IO with token auth, project rooms authorised like REST, token-expiry cut-off; live board refresh; notifications (assigned, commented, PR merged, PR review) with dedupe; bell in the header (see `docs/REALTIME.md`)
+  - 20 new tests (307 total, plus 2 added for gaps); 9 mutation checks each made a test fail
+  - Checked in a browser: a task assigned and moved from another session showed up live
+  - Single API process only; multi-instance needs the Redis adapter (later)
+
 ## In progress
 
 - Nothing
 
 ## Pending
 
-- Phase 7: Real-time and notifications
 - Phase 8: CI monitoring and analytics
 - Phase 9: Hardening and deploy (CI must start a Postgres service for the database tests)
 - Phase 10: Portfolio polish

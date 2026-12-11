@@ -14,6 +14,10 @@ import { createGitHubRouter } from './modules/github/github.routes';
 import { disabledQueue, type JobQueue } from './modules/webhooks/job-queue';
 import { createWebhookRouter } from './modules/webhooks/webhook.routes';
 import { healthRouter } from './modules/health/health.routes';
+import { NotificationRepository } from './modules/notifications/notification.repository';
+import { createNotificationRouter } from './modules/notifications/notification.routes';
+import { NotificationService } from './modules/notifications/notification.service';
+import { noopBus, type RealtimeBus } from './modules/realtime/realtime.bus';
 import { createProjectRouter } from './modules/projects/project.routes';
 import { createWorkspaceRouter } from './modules/workspaces/workspace.routes';
 
@@ -23,6 +27,8 @@ export interface AppDeps {
   fetchFn?: typeof fetch;
   /** Where received webhooks are queued for processing. Defaults to "none configured". */
   queue?: JobQueue;
+  /** Pushes live hints to browsers. Defaults to doing nothing (tests, or no socket server). */
+  bus?: RealtimeBus;
 }
 
 /** Builds the Express app without listening, so tests can use it directly with Supertest. */
@@ -62,7 +68,15 @@ export function createApp(env: Env, deps: AppDeps): Express {
   app.use('/api/v1', healthRouter);
   app.use('/api/v1/auth', createAuthRouter({ prisma: deps.prisma, env }));
   app.use('/api/v1', createWorkspaceRouter({ prisma: deps.prisma, env }));
-  app.use('/api/v1', createProjectRouter({ prisma: deps.prisma, env }));
+  const notifications = new NotificationService(
+    new NotificationRepository(deps.prisma),
+    deps.bus ?? noopBus,
+  );
+  app.use('/api/v1', createNotificationRouter({ env, notifications }));
+  app.use(
+    '/api/v1',
+    createProjectRouter({ prisma: deps.prisma, env, notifications, bus: deps.bus }),
+  );
   app.use('/api/v1', createGitHubRouter({ prisma: deps.prisma, env, fetchFn: deps.fetchFn }));
 
   app.use(notFoundHandler);

@@ -37,3 +37,11 @@ A living checklist. Status is updated each phase; the full review happens in Pha
 ## Reporting
 
 This is a portfolio project. Please open a GitHub issue for security concerns.
+
+## Real-time (Phase 7)
+
+- Sockets authenticate with the access token at connect time and are bound to that user id; a client cannot change it.
+- Joining a project room uses the same membership and visibility check as the REST API; denial is indistinguishable from "does not exist".
+- Messages are ids only, never content; the client refetches through authorised REST calls.
+- Sockets are cut when the access token expires, so changed rights take effect within the token lifetime.
+- Incoming socket messages are capped at 10 kB and validated with Zod.

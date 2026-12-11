@@ -180,6 +180,7 @@ beforeEach(() => {
 });
 afterAll(async () => {
   await db.$disconnect();
+  await prisma.$disconnect();
 });
 
 // ───────────── receiving ─────────────

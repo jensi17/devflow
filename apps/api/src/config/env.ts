@@ -22,6 +22,8 @@ const envSchema = z.object({
 
   // Max login/register attempts per IP per 15 minutes (refresh gets 3x this).
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+  // Max API requests per IP per 15 minutes across all routes (a broad safety net, not a quota).
+  API_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(1500),
   // --- Upstash Redis (Phase 8). Optional: without it, rate limits and the cache are kept in this
   // process's memory (fine for one server). Empty strings count as unset.
   UPSTASH_REDIS_REST_URL: optional(z.string().url()),
@@ -41,6 +43,31 @@ const envSchema = z.object({
   API_PUBLIC_URL: z.string().url().default('http://localhost:4000'),
 });
 
+/**
+ * Extra rules that only apply in production. They turn "works on my machine" mistakes (an http
+ * URL, a localhost origin, a shared dev secret) into a startup error instead of a silent
+ * security hole: browsers drop `Secure` cookies on http, and a localhost CORS origin is useless.
+ */
+function productionProblems(env: z.infer<typeof envSchema>): string[] {
+  if (env.NODE_ENV !== 'production') return [];
+  const problems: string[] = [];
+  const https = (v: string) => new URL(v).protocol === 'https:';
+  if (!https(env.FRONTEND_ORIGIN)) problems.push('FRONTEND_ORIGIN must be an https URL');
+  if (!https(env.API_PUBLIC_URL)) problems.push('API_PUBLIC_URL must be an https URL');
+  if (!env.TRUST_PROXY) {
+    problems.push("TRUST_PROXY must be true (the API runs behind the host's proxy)");
+  }
+  // A placeholder starts with an obvious word or repeats a few characters; a random secret does neither.
+  const secret = env.JWT_ACCESS_SECRET;
+  if (
+    /^(change[-_]?me|dev|test|example|secret|password)/i.test(secret) ||
+    new Set(secret).size < 12
+  ) {
+    problems.push('JWT_ACCESS_SECRET looks like a placeholder; generate a random one');
+  }
+  return problems;
+}
+
 export type Env = z.infer<typeof envSchema>;
 
 /** Parse and validate environment variables. Throws a readable error if invalid. */
@@ -50,6 +77,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     // Only names and rules are reported, never values, so secrets cannot leak into logs.
     const issues = result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
     throw new Error(`Invalid environment configuration: ${issues}`);
+  }
+  const problems = productionProblems(result.data);
+  if (problems.length > 0) {
+    throw new Error(`Invalid production configuration: ${problems.join('; ')}`);
   }
   return result.data;
 }

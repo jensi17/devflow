@@ -80,6 +80,18 @@ function limiter(limit: number, store?: Store): RequestHandler {
   });
 }
 
+/**
+ * A broad per-IP limit over the API. It does not replace the strict auth limiters; it stops one
+ * client from hammering every other endpoint. It is mounted AFTER the health probes and the
+ * GitHub webhook route in app.ts, so neither is ever throttled (order matters there).
+ */
+export function createGeneralLimiter(env: Env, redis: Redis | null = null): RequestHandler {
+  return limiter(
+    env.API_RATE_LIMIT_MAX,
+    redis ? new RedisStore(redis, 'devflow:rl:general:') : undefined,
+  );
+}
+
 /** Redis-backed when Upstash is configured, in-memory otherwise. */
 export function createAuthLimiters(
   env: Env,

@@ -26,7 +26,7 @@
 ## What a deploy does
 
 1. `pnpm install --frozen-lockfile --prod=false` and build (TypeScript needs devDependencies).
-2. `preDeployCommand`: `prisma migrate deploy`. **If a migration fails, the deploy fails and the old version keeps serving.**
+2. Start command: `prisma migrate deploy`, then the server (Render's free plan has no pre-deploy command). **If a migration fails, the new instance never becomes healthy and the old version keeps serving.**
 3. Start; Render polls `/api/v1/health/ready` (checks the database) and switches traffic only when it is 200.
 4. `/api/v1/health` (liveness) never touches the database, so a database outage does not put the server in a restart loop.
 

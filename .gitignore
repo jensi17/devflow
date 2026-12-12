@@ -14,3 +14,6 @@ test-results/
 .claude/settings.local.json
 
 apps/api/src/generated/
+
+# Vercel CLI project link
+.vercel

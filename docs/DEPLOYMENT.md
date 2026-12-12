@@ -1,6 +1,8 @@
 # Deployment (Phase 9)
 
-**Status: configured, not deployed.** Deploying needs accounts and secrets only the owner can create. Everything below is written, and the checks that can run without those accounts do run (CI, tests, builds, production-config validation), but **no real deployment has been exercised** (AWAITING CONFIG). Free-tier limits of each service are unverified; check them before relying on any.
+**Status: deployed (free tier, first pass).** Web: https://devflow-web-taupe.vercel.app, API: https://devflow-api-gsrm.onrender.com, database: Neon (Singapore). Verified from outside: pages load, `/api/v1/health/ready` through the Vercel proxy reports the database up, a wrong login is rejected with 401 through the proxy, CORS allows the Vercel origin. **Not yet verified:** a real sign-in and page reload (refresh cookie through the proxy), GitHub OAuth and webhooks (AWAITING CONFIG), Upstash (AWAITING CONFIG).
+
+**Original note:** Deploying needs accounts and secrets only the owner can create. Everything below is written, and the checks that can run without those accounts do run (CI, tests, builds, production-config validation), but **no real deployment has been exercised** (AWAITING CONFIG). Free-tier limits of each service are unverified; check them before relying on any.
 
 ## Layout
 
@@ -70,3 +72,10 @@ Neon is in Singapore, so the API runs in Render's Singapore region (`render.yaml
 ## Dependency audit status
 
 Production dependencies: no known vulnerabilities (two transitive ones, `ws` and `effect`, are pinned to patched versions through `overrides` in `pnpm-workspace.yaml`; `effect` is kept on 3.x because 4.x breaks `prisma generate`). Remaining advisories are moderate and only in test tooling (`minimatch`, `glob` under Jest); fixing them needs major Jest upgrades, deferred.
+
+## How it was actually deployed
+
+- Render: blueprint from `main`. The free plan has no pre-deploy command, and a cached install skips `postinstall`, so the blueprint runs `db:deploy` in the start command and `db:generate` in the build command.
+- Vercel: deployed with the Vercel CLI (`vercel deploy --prod` from the repo root; project root directory `apps/web`) because the GitHub app was not connected. Pushes to GitHub do not deploy the web app automatically until `vercel git connect` is run.
+- Render was re-deployed after its environment changed; env edits made in the dashboard are not part of `render.yaml` (secrets and URLs are `sync: false`).
+- Variable names are in this document; their values live only in the Render and Vercel dashboards.

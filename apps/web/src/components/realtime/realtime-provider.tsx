@@ -17,10 +17,11 @@ import { getAccessToken, refreshSession } from '@/lib/api';
 import { notificationKeys } from '@/lib/notifications';
 import { projectKeys } from '@/lib/projects';
 
-const SOCKET_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1').replace(
-  /\/api\/v1\/?$/,
-  '',
-);
+// WebSockets cannot go through the Vercel proxy, so the socket connects to the API directly. It
+// authenticates with the access token (not the cookie), so being cross-origin is safe.
+const SOCKET_URL =
+  process.env.NEXT_PUBLIC_SOCKET_URL ??
+  (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1').replace(/\/api\/v1\/?$/, '');
 
 interface RealtimeValue {
   /** Ask the server for live task changes of a project. Returns a function that stops listening. */

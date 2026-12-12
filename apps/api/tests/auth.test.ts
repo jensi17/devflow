@@ -378,6 +378,30 @@ describe('production cookie settings', () => {
   });
 });
 
+describe('production cookie with the same-origin proxy', () => {
+  it('uses SameSite=Lax when REFRESH_COOKIE_SAMESITE=lax', async () => {
+    const prod = buildTestApp({
+      NODE_ENV: 'production',
+      FRONTEND_ORIGIN: 'https://app.example.com',
+      API_PUBLIC_URL: 'https://api.example.com',
+      TRUST_PROXY: 'true',
+      JWT_ACCESS_SECRET: 'q8Zr3vLx9TnKc2WmP7sYdA4hBj6GfEu1',
+      REFRESH_COOKIE_SAMESITE: 'lax',
+    });
+    try {
+      const res = await request(prod.app)
+        .post('/api/v1/auth/register')
+        .send({ name: 'Lax User', email: uniqueEmail(), password: TEST_PASSWORD });
+      const cookie = rawSetCookie(res);
+      expect(cookie).toMatch(/SameSite=Lax/i);
+      expect(cookie).toMatch(/Secure/i);
+      expect(cookie).toMatch(/HttpOnly/i);
+    } finally {
+      await prod.prisma.$disconnect();
+    }
+  });
+});
+
 describe('rate limiting', () => {
   it('returns 429 after too many login attempts from one client', async () => {
     const limited = buildTestApp({ AUTH_RATE_LIMIT_MAX: '3' });

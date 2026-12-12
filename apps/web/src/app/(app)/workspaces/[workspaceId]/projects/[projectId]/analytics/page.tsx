@@ -1,21 +1,21 @@
 'use client';
 
 import { Suspense } from 'react';
-import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { AppHeader } from '@/components/app-header';
-import { RequireAuth } from '@/components/auth/require-auth';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ProjectTabs } from '@/components/projects/project-tabs';
+import { Page, PageHeader, Section } from '@/components/shell/page';
 import { analyticsKey, getProjectAnalytics } from '@/lib/analytics';
 import { describeAuthError } from '@/lib/auth-errors';
 import { COLUMN_LABEL } from '@/lib/board';
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="rounded-md border p-3">
-      <div className="text-muted-foreground text-xs">{label}</div>
-      <div className="text-2xl font-semibold">{value}</div>
+    <div className="bg-card rounded-2xl p-4 ring-1 ring-black/[0.06]">
+      <div className="text-muted-foreground text-[13px]">{label}</div>
+      <div className="mt-1 text-[28px] leading-none font-semibold tracking-[-0.02em] tabular-nums">
+        {value}
+      </div>
       {hint && <div className="text-muted-foreground text-xs">{hint}</div>}
     </div>
   );
@@ -26,9 +26,12 @@ function Bar({ label, value, max }: { label: string; value: number; max: number 
   const width = max > 0 ? Math.max(value > 0 ? 4 : 0, (value / max) * 100) : 0;
   return (
     <div className="flex items-center gap-2 text-sm">
-      <span className="w-24 shrink-0">{label}</span>
-      <div className="bg-muted h-3 flex-1 rounded">
-        <div className="bg-primary h-3 rounded" style={{ width: `${width}%` }} />
+      <span className="text-muted-foreground w-24 shrink-0">{label}</span>
+      <div className="h-2 flex-1 rounded-full bg-black/[0.06]">
+        <div
+          className="bg-primary h-2 rounded-full transition-[width] duration-500"
+          style={{ width: `${width}%` }}
+        />
       </div>
       <span className="w-8 text-right tabular-nums">{value}</span>
     </div>
@@ -49,24 +52,18 @@ function AnalyticsContent({ workspaceId, projectId }: { workspaceId: string; pro
   const maxWeek = a ? Math.max(...a.throughput.map((w) => w.completed)) : 0;
 
   return (
-    <main className="mx-auto w-full max-w-4xl space-y-6 p-6">
-      <AppHeader />
-      <div>
-        <Link
-          href={`/workspaces/${workspaceId}/projects/${projectId}`}
-          className="text-muted-foreground text-sm underline"
-        >
-          ← Back to board
-        </Link>
-        <h1 className="text-2xl font-semibold">Project analytics</h1>
-        {a && (
-          <p className="text-muted-foreground text-xs">
-            Updated {new Date(a.generatedAt).toLocaleTimeString()} (refreshed at most once a minute)
-          </p>
-        )}
-      </div>
+    <Page className="max-w-4xl space-y-6">
+      <PageHeader
+        title="Analytics"
+        description={
+          a
+            ? `Updated ${new Date(a.generatedAt).toLocaleTimeString()}. Refreshes at most once a minute.`
+            : undefined
+        }
+        actions={<ProjectTabs workspaceId={workspaceId} projectId={projectId} />}
+      />
 
-      {query.isLoading && <p>Loading…</p>}
+      {query.isLoading && <p className="text-muted-foreground text-sm">Loading…</p>}
       {query.error && (
         <p role="alert" className="text-destructive text-sm">
           {describeAuthError(query.error)}
@@ -86,33 +83,24 @@ function AnalyticsContent({ workspaceId, projectId }: { workspaceId: string; pro
             />
           </div>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Tasks by status</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
+          <Section title="Tasks by status">
+            <div className="space-y-3">
               {statuses.map((s) => (
                 <Bar key={s} label={COLUMN_LABEL[s]} value={a.tasks.byStatus[s]} max={maxStatus} />
               ))}
-            </CardContent>
-          </Card>
+            </div>
+          </Section>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Finished per week</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
+          <Section title="Finished per week">
+            <div className="space-y-3">
               {a.throughput.map((w) => (
                 <Bar key={w.weekStart} label={w.weekStart} value={w.completed} max={maxWeek} />
               ))}
-            </CardContent>
-          </Card>
+            </div>
+          </Section>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>GitHub</CardTitle>
-            </CardHeader>
-            <CardContent>
+          <Section title="GitHub">
+            <div>
               {!a.pullRequests || !a.ci ? (
                 <p className="text-muted-foreground text-sm">
                   No repository connected. Link one in project settings to see pull request and CI
@@ -142,11 +130,11 @@ function AnalyticsContent({ workspaceId, projectId }: { workspaceId: string; pro
                   />
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </Section>
         </>
       )}
-    </main>
+    </Page>
   );
 }
 
@@ -157,10 +145,8 @@ function AnalyticsRoute() {
 
 export default function AnalyticsPage() {
   return (
-    <RequireAuth>
-      <Suspense>
-        <AnalyticsRoute />
-      </Suspense>
-    </RequireAuth>
+    <Suspense>
+      <AnalyticsRoute />
+    </Suspense>
   );
 }

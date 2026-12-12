@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { RequireAuth } from '@/components/auth/require-auth';
+import { Wordmark } from '@/components/brand/logo-mark';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { describeAuthError } from '@/lib/auth-errors';
@@ -25,10 +26,11 @@ function InviteContent() {
   });
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <Card className="w-full max-w-sm">
+    <main className="flex min-h-screen flex-col items-center justify-center gap-6 p-4">
+      <Wordmark className="text-lg" />
+      <Card className="w-full max-w-sm shadow-lift [--card-spacing:--spacing(6)]">
         <CardHeader>
-          <CardTitle className="text-xl">Join a workspace</CardTitle>
+          <CardTitle className="text-[22px] tracking-[-0.02em]">Join a workspace</CardTitle>
           <CardDescription>You have been invited to collaborate on DevFlow.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -52,7 +54,7 @@ function InviteContent() {
           )}
           <Link
             href="/dashboard"
-            className="text-muted-foreground block text-center text-sm underline"
+            className="text-primary block text-center text-sm font-medium hover:underline"
           >
             Back to dashboard
           </Link>

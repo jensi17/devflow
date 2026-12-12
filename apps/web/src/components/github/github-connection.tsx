@@ -4,7 +4,7 @@ import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Section } from '@/components/shell/page';
 import { describeAuthError } from '@/lib/auth-errors';
 import { disconnectGitHub, getGitHubStatus, githubKeys, startGitHubConnect } from '@/lib/github';
 
@@ -47,15 +47,16 @@ export function GitHubConnection() {
 
   const s = status.data;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>GitHub</CardTitle>
-        <CardDescription>
+    <Section
+      title="GitHub"
+      description={
+        <>
           Connect your account to link a repository to a project. Commits and pull requests that
           mention a task key (like DEV-12) then show up on that task.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
+        </>
+      }
+    >
+      <div className="space-y-3">
         <Suspense>
           <Result />
         </Suspense>
@@ -100,7 +101,7 @@ export function GitHubConnection() {
             {describeAuthError(connect.error ?? disconnect.error)}
           </p>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </Section>
   );
 }

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import { Wordmark } from '@/components/brand/logo-mark';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 interface AuthCardProps {
@@ -21,17 +22,18 @@ export function AuthCard({
   footerHref,
 }: AuthCardProps) {
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <Card className="w-full max-w-sm">
+    <main className="flex min-h-screen flex-col items-center justify-center gap-6 p-4">
+      <Wordmark className="text-lg" />
+      <Card className="w-full max-w-sm shadow-lift [--card-spacing:--spacing(6)]">
         <CardHeader>
-          <CardTitle className="text-xl">{title}</CardTitle>
+          <CardTitle className="text-[22px] tracking-[-0.02em]">{title}</CardTitle>
           <CardDescription>{description}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {children}
           <p className="text-muted-foreground text-center text-sm">
             {footerText}{' '}
-            <Link href={footerHref} className="text-foreground font-medium underline">
+            <Link href={footerHref} className="text-primary font-medium hover:underline">
               {footerLinkText}
             </Link>
           </p>

@@ -60,7 +60,7 @@ export function MembersSection({ workspaceId, myUserId, myRole, onLeft }: Props)
             {describeAuthError(error)}
           </p>
         )}
-        <ul className="divide-y rounded-md border">
+        <ul className="divide-y divide-black/[0.06] overflow-hidden rounded-xl ring-1 ring-black/[0.06]">
           {members.data?.members.map((m) => {
             const isMe = m.userId === myUserId;
             return (
@@ -83,7 +83,7 @@ export function MembersSection({ workspaceId, myUserId, myRole, onLeft }: Props)
                         role: e.target.value as WorkspaceRoleName,
                       })
                     }
-                    className="border-input bg-background h-8 rounded-md border px-2 text-sm"
+                    className="border-input bg-card h-8 rounded-[10px] border px-2.5 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25"
                   >
                     {WORKSPACE_ROLES.map((r) => (
                       <option key={r} value={r}>

@@ -184,17 +184,19 @@ export function TaskPanel({
     <aside
       role="dialog"
       aria-label={`Task ${task.key}`}
-      className="bg-background fixed inset-y-0 right-0 z-20 flex w-full max-w-md flex-col gap-4 overflow-y-auto border-l p-5 shadow-xl"
+      className="anim-panel bg-card fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col gap-5 overflow-y-auto border-l border-black/[0.06] p-6 shadow-float"
     >
       <header className="flex items-center justify-between">
-        <span className="text-muted-foreground font-mono text-sm">{task.key}</span>
+        <span className="bg-muted text-muted-foreground rounded-md px-2 py-1 font-mono text-xs font-semibold">
+          {task.key}
+        </span>
         <Button variant="outline" size="sm" onClick={onClose}>
           Close
         </Button>
       </header>
 
       {!editable && (
-        <p className="bg-muted rounded p-2 text-xs">
+        <p className="bg-muted/60 rounded-xl p-3 text-xs">
           This task belongs to someone else, so you can read and comment but not change it.
         </p>
       )}
@@ -205,7 +207,7 @@ export function TaskPanel({
         disabled={!editable}
         onChange={(e) => setTitle(e.target.value)}
         onBlur={saveTitle}
-        className="text-base font-semibold"
+        className="h-11 text-lg font-semibold tracking-[-0.01em]"
       />
 
       <div className="grid grid-cols-2 gap-3">
@@ -302,7 +304,7 @@ export function TaskPanel({
           disabled={!editable}
           onChange={(e) => setDescription(e.target.value)}
           onBlur={saveDescription}
-          className="border-input bg-background w-full rounded-md border p-2 text-sm disabled:opacity-50"
+          className="border-input bg-background w-full bg-muted/60 rounded-xl p-3 text-sm disabled:opacity-50"
         />
       </div>
 
@@ -319,7 +321,7 @@ export function TaskPanel({
         )}
         <ul className="space-y-2">
           {comments.data?.comments.map((c) => (
-            <li key={c.id} className="rounded-md border p-2 text-sm">
+            <li key={c.id} className="bg-muted/60 rounded-xl p-3 text-sm">
               <div className="text-muted-foreground flex items-center justify-between text-xs">
                 <span>
                   {c.author.name} · {new Date(c.createdAt).toLocaleString()}
@@ -327,7 +329,7 @@ export function TaskPanel({
                 {(c.author.id === myUserId || isManager) && (
                   <button
                     type="button"
-                    className="underline"
+                    className="underline decoration-black/25 underline-offset-4 hover:decoration-current"
                     onClick={() => removeComment.mutate(c.id)}
                   >
                     Delete
@@ -345,7 +347,7 @@ export function TaskPanel({
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             placeholder="Write a comment"
-            className="border-input bg-background w-full rounded-md border p-2 text-sm"
+            className="border-input bg-background w-full bg-muted/60 rounded-xl p-3 text-sm"
           />
           <Button type="submit" size="sm" disabled={post.isPending || !comment.trim()}>
             Comment

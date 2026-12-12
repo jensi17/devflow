@@ -69,6 +69,11 @@
   - Dependency audit: patched `ws` and `effect` via overrides; test-tooling advisories documented
   - Deployed on free tiers (Vercel web + same-origin proxy, Render API in Singapore, Neon database); see `DEPLOYMENT.md` for what is and is not verified. **AWAITING CONFIG:** GitHub OAuth/webhooks and Upstash; real sign-in over the proxy still to confirm; Render free plan sleeps
 
+- **UI/UX overhaul (between Phases 9 and 10, frontend only)**
+  - Persistent app shell: sidebar (workspace switcher, projects, Board and Analytics per project), top bar with breadcrumbs and notifications, slide-over menu on phones. Every signed-in page lives in the `(app)` route group; URLs did not change
+  - Design tokens and Instrument Sans in `globals.css`; restyled buttons, inputs, cards, board, task drawer, notification bell, auth pages (see `DESIGN.md`)
+  - No API, schema, or behaviour changes; 357 API tests still pass; production build passes
+
 ## In progress
 
 - Nothing

@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createProjectSchema, toFieldErrors, type WorkspaceRoleName } from '@devflow/shared';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ChevronRight } from 'lucide-react';
+import { Section } from '@/components/shell/page';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ApiRequestError } from '@/lib/api';
@@ -58,16 +59,15 @@ export function ProjectList({
   const canCreate = atLeast(role, 'MANAGER');
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Projects</CardTitle>
-        <CardDescription>
-          {role === 'DEVELOPER'
-            ? 'You see the projects you have been added to.'
-            : 'You see every project in this workspace.'}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <Section
+      title="Projects"
+      description={
+        role === 'DEVELOPER'
+          ? 'You see the projects you have been added to.'
+          : 'You see every project in this workspace.'
+      }
+    >
+      <div className="space-y-4">
         {projects.isPending && <p className="text-muted-foreground text-sm">Loading…</p>}
         {projects.error && (
           <p role="alert" className="text-destructive text-sm">
@@ -82,15 +82,18 @@ export function ProjectList({
           </p>
         )}
         {list.length > 0 && (
-          <ul className="divide-y rounded-md border">
+          <ul className="divide-y divide-black/[0.06] overflow-hidden rounded-xl ring-1 ring-black/[0.06]">
             {list.map((p) => (
               <li key={p.id}>
                 <Link
                   href={`/workspaces/${workspaceId}/projects/${p.id}`}
-                  className="hover:bg-muted flex items-center gap-3 px-3 py-2 text-sm"
+                  className="hover:bg-muted/70 group flex items-center gap-3 px-3.5 py-3 text-sm transition-colors"
                 >
-                  <span className="bg-muted rounded px-1.5 py-0.5 font-mono text-xs">{p.key}</span>
-                  <span className="font-medium">{p.name}</span>
+                  <span className="bg-muted text-muted-foreground rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold">
+                    {p.key}
+                  </span>
+                  <span className="flex-1 font-medium">{p.name}</span>
+                  <ChevronRight className="text-muted-foreground/40 group-hover:text-muted-foreground size-4 transition-transform group-hover:translate-x-0.5" />
                 </Link>
               </li>
             ))}
@@ -137,7 +140,7 @@ export function ProjectList({
             </p>
           </form>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </Section>
   );
 }

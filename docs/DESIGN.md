@@ -6,14 +6,14 @@ A short guide to how the interface is built, so the choices can be explained.
 
 A cool grey canvas, white surfaces, near-black text, and **one** blue accent used only for actions and focus. Colour never decorates; it appears where it carries meaning (priority dots, overdue dates, status dots on board lanes).
 
-| Token | Value | Used for |
-| --- | --- | --- |
-| `--canvas` / `--background` | `#f5f5f7` | Page background |
-| `--card` | `#ffffff` | Surfaces: cards, sections, drawer, popovers |
-| `--foreground` | `#1d1d1f` | Text |
-| `--muted-foreground` | `#6e6e73` | Secondary text |
-| `--primary` / `--ring` | `#0071e3` | Primary buttons, links, focus ring |
-| `--border` | 8% black | Hairlines |
+| Token                       | Value     | Used for                                    |
+| --------------------------- | --------- | ------------------------------------------- |
+| `--canvas` / `--background` | `#f5f5f7` | Page background                             |
+| `--card`                    | `#ffffff` | Surfaces: cards, sections, drawer, popovers |
+| `--foreground`              | `#1d1d1f` | Text                                        |
+| `--muted-foreground`        | `#6e6e73` | Secondary text                              |
+| `--primary` / `--ring`      | `#0071e3` | Primary buttons, links, focus ring          |
+| `--border`                  | 8% black  | Hairlines                                   |
 
 Type: Instrument Sans for everything, with slightly tightened tracking on headings. Geist Mono only for task keys such as `DEV-3`.
 

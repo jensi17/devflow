@@ -67,7 +67,7 @@
   - CI workflow (real Postgres service, format, lint, typecheck, build, tests, prod audit), Dependabot, Render blueprint, `DEPLOYMENT.md`
   - Production config validation, readiness vs liveness probes, request ids, `Cache-Control: no-store`, general per-IP rate limit, robust shutdown and fatal-error handling
   - Dependency audit: patched `ws` and `effect` via overrides; test-tooling advisories documented
-  - **AWAITING CONFIG:** nothing is actually deployed (needs Neon, Render, Vercel accounts); cookies across domains and Render free-plan sleep are documented risks
+  - Deployed on free tiers (Vercel web + same-origin proxy, Render API in Singapore, Neon database); see `DEPLOYMENT.md` for what is and is not verified. **AWAITING CONFIG:** GitHub OAuth/webhooks and Upstash; real sign-in over the proxy still to confirm; Render free plan sleeps
 
 ## In progress
 

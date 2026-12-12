@@ -7,7 +7,9 @@ services:
     plan: free
     region: singapore # same region as the Neon database (Singapore)
     # devDependencies are needed to compile TypeScript and to run `prisma migrate deploy`.
-    buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm --filter @devflow/api... build
+    # Generate the Prisma client explicitly: on a rebuild Render can reuse a cached install, which skips
+    # the postinstall hook, and the client lives in a git-ignored folder.
+    buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm --filter @devflow/api db:generate && pnpm --filter @devflow/api... build
     # Free plans have no preDeployCommand, so migrations run first in the start command. If one fails
     # the process exits, the health check never passes and the previous version keeps serving.
     startCommand: pnpm --filter @devflow/api db:deploy && pnpm --filter @devflow/api start

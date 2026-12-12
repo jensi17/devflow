@@ -6,7 +6,9 @@ import pinoHttp from 'pino-http';
 import swaggerUi from 'swagger-ui-express';
 import { openApiSpec } from './docs/openapi';
 import { errorHandler, notFoundHandler } from './common/error-handler';
+import { randomUUID } from 'node:crypto';
 import { FallbackCache, type Cache } from './common/cache';
+import { createGeneralLimiter } from './common/rate-limit';
 import { createRedis, type Redis } from './common/redis';
 import type { Env } from './config/env';
 import { logger } from './config/logger';
@@ -15,7 +17,7 @@ import { createAuthRouter } from './modules/auth/auth.routes';
 import { createGitHubRouter } from './modules/github/github.routes';
 import { disabledQueue, type JobQueue } from './modules/webhooks/job-queue';
 import { createWebhookRouter } from './modules/webhooks/webhook.routes';
-import { healthRouter } from './modules/health/health.routes';
+import { createHealthRouter } from './modules/health/health.routes';
 import { createAnalyticsRouter } from './modules/analytics/analytics.routes';
 import { NotificationRepository } from './modules/notifications/notification.repository';
 import { createNotificationRouter } from './modules/notifications/notification.routes';
@@ -50,7 +52,18 @@ export function createApp(env: Env, deps: AppDeps): Express {
   const redis = deps.redis === undefined ? createRedis(env, deps.fetchFn) : deps.redis;
   const cache = deps.cache ?? new FallbackCache(redis);
 
-  app.use(pinoHttp({ logger }));
+  // Every request gets an id, returned in X-Request-Id and attached to its log lines, so one
+  // user-reported failure can be found in the logs. Never trust a client-supplied id.
+  app.use(
+    pinoHttp({
+      logger,
+      genReqId: (_req, res) => {
+        const id = randomUUID();
+        res.setHeader('X-Request-Id', id);
+        return id;
+      },
+    }),
+  );
 
   // Swagger UI needs inline scripts, which Helmet's strict CSP blocks, so the docs get their own
   // relaxed policy and are mounted before the global Helmet. Everything else keeps the strict one.
@@ -75,7 +88,14 @@ export function createApp(env: Env, deps: AppDeps): Express {
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 
-  app.use('/api/v1', healthRouter);
+  // API responses can hold private data and short-lived tokens: never let a browser or proxy
+  // store them. (Applied to /api/v1 only, so Swagger's static assets stay cacheable.)
+  app.use('/api/v1', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+  app.use('/api/v1', createHealthRouter(deps.prisma));
+  app.use('/api/v1', createGeneralLimiter(env, redis));
   app.use('/api/v1/auth', createAuthRouter({ prisma: deps.prisma, env, redis }));
   app.use('/api/v1', createWorkspaceRouter({ prisma: deps.prisma, env, redis }));
   const notifications = new NotificationService(

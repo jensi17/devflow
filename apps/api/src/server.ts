@@ -29,17 +29,38 @@ async function main() {
   });
 
   // Stop taking requests, let the worker finish its current job, then close the database pool.
-  async function shutdown(signal: string): Promise<void> {
+  // A hung connection must not keep the old version alive forever, so a timer forces the exit.
+  let stopping = false;
+  async function shutdown(signal: string, exitCode = 0): Promise<void> {
+    if (stopping) return;
+    stopping = true;
     logger.info(`${signal} received, shutting down`);
-    await sockets.close(); // also closes the HTTP server
-    server.close(async () => {
+    setTimeout(() => {
+      logger.error('Shutdown took too long, forcing exit');
+      process.exit(1);
+    }, 15_000).unref();
+    try {
+      await sockets.close(); // closes websockets and the HTTP server
       await runtime.stop();
       await prisma.$disconnect();
-      process.exit(0);
-    });
+      process.exit(exitCode);
+    } catch (err) {
+      logger.error({ err }, 'Error during shutdown');
+      process.exit(1);
+    }
   }
   process.on('SIGINT', () => void shutdown('SIGINT'));
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
+  // After an unexpected error the process state is unknown: log it, clean up, and exit non-zero
+  // so the platform restarts a fresh process instead of leaving a half-broken one serving.
+  process.on('unhandledRejection', (err) => {
+    logger.fatal({ err }, 'Unhandled promise rejection');
+    void shutdown('unhandledRejection', 1);
+  });
+  process.on('uncaughtException', (err) => {
+    logger.fatal({ err }, 'Uncaught exception');
+    void shutdown('uncaughtException', 1);
+  });
 }
 
 main().catch((err) => {

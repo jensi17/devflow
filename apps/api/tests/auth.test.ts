@@ -357,7 +357,13 @@ describe('POST /auth/logout', () => {
 
 describe('production cookie settings', () => {
   it('marks the cookie Secure with SameSite=None (cross-site frontend)', async () => {
-    const prod = buildTestApp({ NODE_ENV: 'production' });
+    const prod = buildTestApp({
+      NODE_ENV: 'production',
+      FRONTEND_ORIGIN: 'https://app.example.com',
+      API_PUBLIC_URL: 'https://api.example.com',
+      TRUST_PROXY: 'true',
+      JWT_ACCESS_SECRET: 'q8Zr3vLx9TnKc2WmP7sYdA4hBj6GfEu1',
+    });
     try {
       const res = await request(prod.app)
         .post('/api/v1/auth/register')

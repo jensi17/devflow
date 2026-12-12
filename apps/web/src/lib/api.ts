@@ -1,5 +1,7 @@
 import type { ApiResponse, SessionData } from '@devflow/shared';
 
+// In production this is the relative path "/api/v1": the browser talks to the web app's own origin
+// and Next.js proxies to the API (see next.config.ts), so the refresh cookie is first-party.
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
 
 /** Thrown for any failed API call, carrying the stable error code from the server envelope. */

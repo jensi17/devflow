@@ -5,7 +5,7 @@ services:
     name: devflow-api
     runtime: node
     plan: free
-    region: oregon
+    region: singapore # same region as the Neon database (Singapore)
     # devDependencies are needed to compile TypeScript and to run `prisma migrate deploy`.
     buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm --filter @devflow/api... build
     # Runs after a successful build and before traffic switches to the new version. If a
@@ -19,6 +19,8 @@ services:
         value: production
       - key: NODE_VERSION
         value: 24
+      - key: REFRESH_COOKIE_SAMESITE
+        value: lax # the browser reaches the API through the Vercel proxy (same-origin)
       - key: TRUST_PROXY
         value: 'true'
       - key: DATABASE_URL # Neon DIRECT (non-pooled) connection string, see docs/DEPLOYMENT.md

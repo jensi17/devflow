@@ -28,6 +28,9 @@ const envSchema = z.object({
   // process's memory (fine for one server). Empty strings count as unset.
   UPSTASH_REDIS_REST_URL: optional(z.string().url()),
   UPSTASH_REDIS_REST_TOKEN: optional(z.string().min(1)),
+  // SameSite of the refresh cookie in production. "lax" when the browser reaches the API through the
+  // web app's own domain (same-origin proxy, recommended); "none" only for a genuinely cross-site API.
+  REFRESH_COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('none'),
   // Set to "true" when running behind one reverse proxy (Render) so req.ip is the real client.
   TRUST_PROXY: booleanString,
 

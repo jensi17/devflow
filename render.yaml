@@ -8,10 +8,9 @@ services:
     region: singapore # same region as the Neon database (Singapore)
     # devDependencies are needed to compile TypeScript and to run `prisma migrate deploy`.
     buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm --filter @devflow/api... build
-    # Runs after a successful build and before traffic switches to the new version. If a
-    # migration fails, the deploy fails and the old version keeps serving.
-    preDeployCommand: pnpm --filter @devflow/api db:deploy
-    startCommand: pnpm --filter @devflow/api start
+    # Free plans have no preDeployCommand, so migrations run first in the start command. If one fails
+    # the process exits, the health check never passes and the previous version keeps serving.
+    startCommand: pnpm --filter @devflow/api db:deploy && pnpm --filter @devflow/api start
     # Readiness: the new version only takes traffic once it can reach the database.
     healthCheckPath: /api/v1/health/ready
     envVars:

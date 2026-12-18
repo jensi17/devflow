@@ -2,7 +2,7 @@
 
 Goal: show, on each task, the commits and pull requests that mention its key (`DEV-12`).
 
-**Status.** Everything below is covered by automated tests that use a **fake GitHub**. It has **not** been run against real GitHub yet, because that needs an OAuth app registered by the owner (see "Setup"). Until then the feature is **AWAITING CONFIG**: the app runs, and the GitHub screens say so.
+**Status.** Verified against real GitHub on 18 Dec 2026 (local OAuth app): connect, repository list, link to a project, sync (50 commits, 20 PRs) and a pull request linked to a task by its branch name (`V1-1-link-test` -> `V1-1`). Automated tests still use a fake GitHub. Live updates need a public API URL, so they stay off on localhost.
 
 Not in this phase: webhooks (live updates, review status, CI runs). Those are Phase 6, because they need a public URL.
 
@@ -60,6 +60,7 @@ Then a manager picks a repository for a project. The API asks GitHub (with the m
 ## Known limits
 
 - Only the 50 most recent commits and PRs are read; no paging yet.
+- Commits are read from the repository's **default branch only** (`/commits` without a branch). A commit on a feature branch links after it reaches the default branch, or through its pull request (title or branch name). Found in the real-GitHub test: an empty commit on a feature branch mentioning the task key did not link.
 - Commit branch names are not captured by the list API, so only PR branches are searched for keys.
 - Disconnecting GitHub deletes our stored token but does not revoke it on GitHub (revoke it under GitHub settings -> Applications).
 - Review status and CI are Phase 6 and 8.

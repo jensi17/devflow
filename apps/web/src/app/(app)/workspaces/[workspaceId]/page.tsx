@@ -5,9 +5,8 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { updateWorkspaceSchema, toFieldErrors } from '@devflow/shared';
-import { AppHeader } from '@/components/app-header';
 import { useAuth } from '@/components/auth/auth-provider';
-import { RequireAuth } from '@/components/auth/require-auth';
+import { Page, PageHeader } from '@/components/shell/page';
 import { ProjectList } from '@/components/projects/project-list';
 import { ActivitySection } from '@/components/workspaces/activity-section';
 import { InvitationsSection } from '@/components/workspaces/invitations-section';
@@ -53,9 +52,9 @@ function WorkspaceContent({ workspaceId }: { workspaceId: string }) {
 
   if (workspace.isPending) {
     return (
-      <main className="p-6">
+      <Page>
         <p className="text-muted-foreground text-sm">Loading…</p>
-      </main>
+      </Page>
     );
   }
 
@@ -63,14 +62,14 @@ function WorkspaceContent({ workspaceId }: { workspaceId: string }) {
   if (workspace.error) {
     const notFound = workspace.error instanceof ApiRequestError && workspace.error.status === 404;
     return (
-      <main className="mx-auto max-w-2xl space-y-3 p-6">
+      <Page className="space-y-3">
         <p role="alert" className="text-sm">
           {notFound ? 'Workspace not found.' : describeAuthError(workspace.error)}
         </p>
         <Link href="/dashboard" className="text-sm underline">
           Back to dashboard
         </Link>
-      </main>
+      </Page>
     );
   }
 
@@ -78,45 +77,44 @@ function WorkspaceContent({ workspaceId }: { workspaceId: string }) {
   const isAdmin = ws.role === 'ADMIN';
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-6 p-6">
-      <AppHeader />
-      <header className="space-y-2">
-        <Link href="/dashboard" className="text-muted-foreground text-sm underline">
-          ← All workspaces
-        </Link>
-        {editing ? (
-          <form onSubmit={onRename} noValidate className="flex items-start gap-2">
-            <div className="flex-1 space-y-1">
-              <Input
-                aria-label="Workspace name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                autoFocus
-              />
-              {nameError && <p className="text-destructive text-sm">{nameError}</p>}
-              {rename.error && (
-                <p role="alert" className="text-destructive text-sm">
-                  {describeAuthError(rename.error)}
-                </p>
-              )}
-            </div>
-            <Button type="submit" disabled={rename.isPending}>
-              Save
-            </Button>
-            <Button type="button" variant="outline" onClick={() => setEditing(false)}>
-              Cancel
-            </Button>
-          </form>
-        ) : (
-          <div className="flex items-center gap-3">
-            <h1 className="text-xl font-semibold">{ws.name}</h1>
-            <span className="bg-muted rounded px-2 py-0.5 text-xs">
-              {ws.role.charAt(0) + ws.role.slice(1).toLowerCase()}
+    <Page className="space-y-6">
+      {editing ? (
+        <form onSubmit={onRename} noValidate className="mb-6 flex items-start gap-2">
+          <div className="flex-1 space-y-1">
+            <Input
+              aria-label="Workspace name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              autoFocus
+              className="h-11 text-lg font-semibold"
+            />
+            {nameError && <p className="text-destructive text-sm">{nameError}</p>}
+            {rename.error && (
+              <p role="alert" className="text-destructive text-sm">
+                {describeAuthError(rename.error)}
+              </p>
+            )}
+          </div>
+          <Button type="submit" size="lg" disabled={rename.isPending}>
+            Save
+          </Button>
+          <Button type="button" size="lg" variant="outline" onClick={() => setEditing(false)}>
+            Cancel
+          </Button>
+        </form>
+      ) : (
+        <PageHeader
+          title={ws.name}
+          leading={
+            <span className="bg-foreground text-background grid size-11 shrink-0 place-items-center rounded-xl text-lg font-semibold">
+              {ws.name.slice(0, 1).toUpperCase()}
             </span>
-            {isAdmin && (
+          }
+          description={`Your role: ${ws.role.charAt(0) + ws.role.slice(1).toLowerCase()}`}
+          actions={
+            isAdmin ? (
               <Button
                 variant="outline"
-                size="sm"
                 onClick={() => {
                   setName(ws.name);
                   setEditing(true);
@@ -124,10 +122,10 @@ function WorkspaceContent({ workspaceId }: { workspaceId: string }) {
               >
                 Rename
               </Button>
-            )}
-          </div>
-        )}
-      </header>
+            ) : undefined
+          }
+        />
+      )}
 
       <ProjectList workspaceId={workspaceId} role={ws.role} />
       <MembersSection
@@ -142,7 +140,7 @@ function WorkspaceContent({ workspaceId }: { workspaceId: string }) {
           <ActivitySection workspaceId={workspaceId} />
         </>
       )}
-    </main>
+    </Page>
   );
 }
 
@@ -154,10 +152,8 @@ function WorkspaceRoute() {
 export default function WorkspacePage() {
   // Reading route params in a client component requires a Suspense boundary.
   return (
-    <RequireAuth>
-      <Suspense>
-        <WorkspaceRoute />
-      </Suspense>
-    </RequireAuth>
+    <Suspense>
+      <WorkspaceRoute />
+    </Suspense>
   );
 }

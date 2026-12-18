@@ -95,7 +95,10 @@ export function RepositorySection({
       {status.data?.configured && !status.data.connected && (
         <p className="text-muted-foreground text-sm">
           Connect your GitHub account on the{' '}
-          <Link href="/dashboard" className="underline">
+          <Link
+            href="/dashboard"
+            className="underline decoration-black/25 underline-offset-4 hover:decoration-current"
+          >
             dashboard
           </Link>{' '}
           first.
@@ -103,7 +106,7 @@ export function RepositorySection({
       )}
 
       {repo && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl p-3.5 text-sm ring-1 ring-black/[0.08]">
           <div>
             <a href={repo.url} target="_blank" rel="noreferrer" className="font-medium underline">
               {repo.owner}/{repo.name}
@@ -140,7 +143,7 @@ export function RepositorySection({
       )}
 
       {repo && (
-        <div className="space-y-1 rounded-md border p-3 text-sm">
+        <div className="space-y-1 rounded-xl p-3.5 text-sm ring-1 ring-black/[0.08]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span>
               Live updates: <strong>{repo.webhook.registered ? 'on' : 'off'}</strong>

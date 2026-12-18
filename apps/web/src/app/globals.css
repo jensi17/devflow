@@ -136,6 +136,10 @@
     0 1px 0 rgb(255 255 255 / 0.9) inset,
     0 18px 50px rgb(30 30 60 / 0.08);
 }
+/* For layers that float over content (drawer, menus): text must stay readable, so almost opaque. */
+.glass-solid {
+  background: rgb(255 255 255 / 0.93);
+}
 .glass-flat {
   box-shadow: none;
 }

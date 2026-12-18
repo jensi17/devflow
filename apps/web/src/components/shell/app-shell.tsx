@@ -35,7 +35,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <RequireAuth>
       <a
         href="#main"
-        className="glass sr-only z-50 rounded-xl px-3 py-2 text-sm focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+        className="glass glass-solid sr-only z-50 rounded-xl px-3 py-2 text-sm focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
       >
         Skip to content
       </a>
@@ -62,7 +62,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 onClick={closeMenu}
               />
               <motion.aside
-                className="glass absolute inset-y-3 left-3 w-72 max-w-[85vw] rounded-3xl"
+                className="glass glass-solid absolute inset-y-3 left-3 w-72 max-w-[85vw] rounded-3xl"
                 initial={{ x: '-110%' }}
                 animate={{ x: 0 }}
                 exit={{ x: '-110%' }}

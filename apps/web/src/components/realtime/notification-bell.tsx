@@ -70,7 +70,7 @@ export function NotificationBell() {
             exit={{ opacity: 0, y: -6, scale: 0.98 }}
             transition={{ duration: 0.17, ease: [0.22, 1, 0.36, 1] }}
             style={{ transformOrigin: 'top right' }}
-            className="glass absolute right-0 z-50 mt-2 w-96 max-w-[90vw] rounded-3xl p-2.5"
+            className="glass glass-solid absolute right-0 z-50 mt-2 w-96 max-w-[90vw] rounded-3xl p-2.5"
           >
             <div className="flex items-center justify-between px-2 pb-2">
               <strong className="text-[15px] font-semibold">Notifications</strong>

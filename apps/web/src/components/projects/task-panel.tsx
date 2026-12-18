@@ -188,7 +188,7 @@ export function TaskPanel({
       initial={{ opacity: 0, x: 36 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ type: 'spring', stiffness: 320, damping: 34 }}
-      className="glass fixed inset-y-3 right-3 z-50 flex w-[calc(100%-1.5rem)] max-w-md flex-col gap-5 overflow-y-auto rounded-3xl p-6 shadow-[0_24px_70px_rgb(30_30_60/0.18)]"
+      className="glass glass-solid fixed inset-y-3 right-3 z-50 flex w-[calc(100%-1.5rem)] max-w-md flex-col gap-5 overflow-y-auto rounded-3xl p-6 shadow-[0_24px_70px_rgb(30_30_60/0.18)]"
     >
       <header className="flex items-center justify-between">
         <span className="bg-muted text-muted-foreground rounded-md px-2 py-1 font-mono text-xs font-semibold">

@@ -69,7 +69,7 @@ export function WorkspaceSwitcher({ onNavigate }: { onNavigate?: () => void }) {
             exit={{ opacity: 0, y: -4, scale: 0.98 }}
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
             style={{ transformOrigin: 'top left' }}
-            className="glass absolute inset-x-0 top-full z-40 mt-2 rounded-2xl p-1.5"
+            className="glass glass-solid absolute inset-x-0 top-full z-40 mt-2 rounded-2xl p-1.5"
           >
             {list.map((w) => (
               <Link

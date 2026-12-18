@@ -11,7 +11,6 @@ import { useRealtime } from '@/components/realtime/realtime-provider';
 import { Board } from '@/components/projects/board';
 import { ProjectSettings } from '@/components/projects/project-settings';
 import { TaskPanel } from '@/components/projects/task-panel';
-import { Button } from '@/components/ui/button';
 import { Search } from 'lucide-react';
 import { ApiRequestError } from '@/lib/api';
 import { describeAuthError } from '@/lib/auth-errors';
@@ -88,52 +87,51 @@ function ProjectContent({ workspaceId, projectId }: { workspaceId: string; proje
   const openTask = openId ? all.find((t) => t.id === openId) : undefined;
 
   return (
-    <Page wide className="space-y-5">
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="flex items-center gap-3 text-[26px] leading-tight font-semibold tracking-[-0.022em]">
-            <span className="bg-muted text-muted-foreground rounded-lg px-2 py-1 font-mono text-xs font-semibold tracking-normal">
-              {project.data.project.key}
-            </span>
+    <Page wide className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4 px-1">
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[13px] font-semibold tracking-[0.04em] text-[#0a5bbd]">
+            {project.data.project.key}
+          </span>
+          <h1 className="text-[34px] leading-[1.05] font-bold tracking-[-0.035em] sm:text-[40px]">
             {project.data.project.name}
           </h1>
-          {atLeast(myRole, 'MANAGER') && (
-            <Button
-              variant="outline"
-              onClick={() => setShowSettings((v) => !v)}
-              aria-expanded={showSettings}
-            >
-              {showSettings ? 'Hide settings' : 'Project settings'}
-            </Button>
-          )}
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <ProjectTabs workspaceId={workspaceId} projectId={projectId} />
-          <div className="relative ml-auto w-full sm:w-64">
-            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+          <label className="glass glass-flat flex h-11 items-center gap-2 rounded-full px-3.5">
+            <Search className="text-muted-foreground size-4 shrink-0" />
             <input
               type="search"
               aria-label="Search tasks"
               placeholder="Search tasks"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="border-input bg-card placeholder:text-muted-foreground h-9 w-full rounded-[10px] border pr-3 pl-9 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25"
+              className="placeholder:text-muted-foreground w-36 border-0 bg-transparent text-sm outline-none"
             />
-          </div>
+          </label>
           <button
             type="button"
             role="switch"
             aria-checked={onlyMine}
             onClick={() => setOnlyMine((v) => !v)}
             className={
-              'h-9 rounded-[10px] px-3.5 text-[13px] font-medium ring-1 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/30 ' +
-              (onlyMine
-                ? 'bg-primary/10 text-primary ring-primary/30'
-                : 'bg-card text-muted-foreground hover:text-foreground shadow-xs ring-black/[0.08]')
+              'glass glass-flat h-11 rounded-full px-4 text-sm transition-colors outline-none focus-visible:ring-4 focus-visible:ring-ring/15 ' +
+              (onlyMine ? 'font-medium text-primary !bg-primary/10' : 'hover:!bg-white/80')
             }
           >
             Assigned to me
           </button>
+          {atLeast(myRole, 'MANAGER') && (
+            <button
+              type="button"
+              onClick={() => setShowSettings((v) => !v)}
+              aria-expanded={showSettings}
+              className="glass glass-flat h-11 rounded-full px-4 text-sm transition-colors outline-none hover:!bg-white/80 focus-visible:ring-4 focus-visible:ring-ring/15"
+            >
+              {showSettings ? 'Hide settings' : 'Project settings'}
+            </button>
+          )}
         </div>
       </div>
 

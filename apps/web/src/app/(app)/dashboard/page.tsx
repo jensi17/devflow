@@ -14,11 +14,13 @@ export default function DashboardPage() {
     queryFn: () => apiRequest<{ user: UserDto }>('/auth/me', { auth: true }),
   });
   const firstName = me.data?.user.name.split(' ')[0];
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
   return (
-    <Page className="space-y-6">
+    <Page className="space-y-5 pt-3">
       <PageHeader
-        title={firstName ? `Welcome back, ${firstName}` : 'Welcome back'}
+        title={firstName ? `${greeting}, ${firstName}.` : `${greeting}.`}
         description="Open a workspace to see its projects and boards."
       />
       <WorkspaceList />

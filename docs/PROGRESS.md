@@ -71,7 +71,8 @@
 
 - **UI/UX overhaul (between Phases 9 and 10, frontend only)**
   - Persistent app shell: sidebar (workspace switcher, projects, Board and Analytics per project), top bar with breadcrumbs and notifications, slide-over menu on phones. Every signed-in page lives in the `(app)` route group; URLs did not change
-  - Design tokens and Instrument Sans in `globals.css`; restyled buttons, inputs, cards, board, task drawer, notification bell, auth pages (see `DESIGN.md`)
+  - Soft-glass design ported from the Claude design canvas: Inter, frosted panels, pastel backdrop, new logo, 3D icons; restyled shell, auth, Home, board, analytics, drawer, bell (see `DESIGN.md`)
+  - Framer Motion added for subtle motion (page ease-in, gliding nav pill, springs, staggered entrances), reduced-motion safe
   - No API, schema, or behaviour changes; 357 API tests still pass; production build passes
 
 ## In progress

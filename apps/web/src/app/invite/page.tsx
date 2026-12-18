@@ -26,11 +26,13 @@ function InviteContent() {
   });
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 p-4">
-      <Wordmark className="text-lg" />
-      <Card className="w-full max-w-sm shadow-lift [--card-spacing:--spacing(6)]">
+    <main className="relative z-10 flex min-h-screen flex-col items-center justify-center gap-7 p-5">
+      <Wordmark large />
+      <Card className="w-full max-w-[420px] [--card-spacing:--spacing(9)]">
         <CardHeader>
-          <CardTitle className="text-[22px] tracking-[-0.02em]">Join a workspace</CardTitle>
+          <CardTitle className="text-[28px] font-bold tracking-[-0.025em]">
+            Join a workspace
+          </CardTitle>
           <CardDescription>You have been invited to collaborate on DevFlow.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

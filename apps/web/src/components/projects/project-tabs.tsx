@@ -2,9 +2,10 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { LayoutGroup, motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 
-/** Switch between a project's pages without hunting for links. Sits right under the title. */
+/** Board / Analytics switch. The dark pill glides between the two. */
 export function ProjectTabs({
   workspaceId,
   projectId,
@@ -19,25 +20,32 @@ export function ProjectTabs({
     { href: `${base}/analytics`, label: 'Analytics' },
   ];
   return (
-    <nav aria-label="Project pages" className="inline-flex rounded-xl bg-black/[0.05] p-0.5">
-      {tabs.map((t) => {
-        const active = pathname === t.href;
-        return (
-          <Link
-            key={t.href}
-            href={t.href}
-            aria-current={active ? 'page' : undefined}
-            className={cn(
-              'rounded-[10px] px-3.5 py-1.5 text-[13px] font-medium transition-[background-color,box-shadow,color] outline-none focus-visible:ring-3 focus-visible:ring-ring/30',
-              active
-                ? 'bg-card text-foreground shadow-xs'
-                : 'text-muted-foreground hover:text-foreground',
-            )}
-          >
-            {t.label}
-          </Link>
-        );
-      })}
-    </nav>
+    <LayoutGroup id="project-tabs">
+      <nav aria-label="Project pages" className="glass glass-flat flex rounded-full p-1">
+        {tabs.map((t) => {
+          const active = pathname === t.href;
+          return (
+            <Link
+              key={t.href}
+              href={t.href}
+              aria-current={active ? 'page' : undefined}
+              className={cn(
+                'relative rounded-full px-[18px] py-2.5 text-sm font-medium transition-colors outline-none focus-visible:ring-4 focus-visible:ring-ring/15',
+                active ? 'text-white' : 'text-[#3a3a44] hover:text-foreground',
+              )}
+            >
+              {active && (
+                <motion.span
+                  layoutId="tab-pill"
+                  className="absolute inset-0 rounded-full bg-foreground"
+                  transition={{ type: 'spring', stiffness: 500, damping: 40 }}
+                />
+              )}
+              <span className="relative">{t.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+    </LayoutGroup>
   );
 }

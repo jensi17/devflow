@@ -33,7 +33,8 @@ import {
   type TaskDto,
   type TaskStatusName,
 } from '@devflow/shared';
-import { CalendarDays, Plus } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { CalendarDays, Clock, Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { COLUMN_LABEL, PRIORITY_LABEL } from '@/lib/board';
 import { describeAuthError } from '@/lib/auth-errors';
@@ -41,18 +42,18 @@ import { createTask, moveTask, projectKeys } from '@/lib/projects';
 
 /** Priority is a quiet dot plus a word; colour only does work where urgency matters. */
 const PRIORITY_DOT = {
-  LOW: 'bg-[#8e8e93]',
-  MEDIUM: 'bg-[#0071e3]',
-  HIGH: 'bg-[#ff9500]',
+  LOW: 'bg-[#a0a0aa]',
+  MEDIUM: 'bg-[#0a6cdf]',
+  HIGH: 'bg-[#f08a24]',
   URGENT: 'bg-[#ff3b30]',
 } as const;
 
 const STATUS_DOT: Record<TaskStatusName, string> = {
-  BACKLOG: 'bg-[#aeaeb2]',
-  TODO: 'bg-[#5ac8fa]',
-  IN_PROGRESS: 'bg-[#0071e3]',
-  IN_REVIEW: 'bg-[#af52de]',
-  DONE: 'bg-[#34c759]',
+  BACKLOG: 'bg-[#a0a0aa]',
+  TODO: 'bg-[#4aa8ff]',
+  IN_PROGRESS: 'bg-[#0a6cdf]',
+  IN_REVIEW: 'bg-[#a35ce6]',
+  DONE: 'bg-[#2fb36b]',
 };
 
 const isOverdue = (task: TaskDto) =>
@@ -66,24 +67,40 @@ const initials = (name: string) =>
     .map((p) => p[0]?.toUpperCase())
     .join('');
 
+/** Soft avatar tints from the design. The same person always gets the same one. */
+const AVATARS = [
+  ['#d8d3ff', '#3d2f99'],
+  ['#bdf2cf', '#1d6b3a'],
+  ['#ffd3b8', '#7a3a12'],
+  ['#ffd1e6', '#8a1f56'],
+  ['#c9e4ff', '#0a4a99'],
+] as const;
+function avatarTint(name: string) {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return AVATARS[h % AVATARS.length]!;
+}
+
 function CardBody({ task }: { task: TaskDto }) {
   const overdue = isOverdue(task);
   return (
     <>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-muted-foreground font-mono text-[11px] font-medium">{task.key}</span>
-        <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
-          <span className={cn('size-1.5 rounded-full', PRIORITY_DOT[task.priority])} />
+        <span className="font-mono text-xs font-semibold text-[#6b6b76]">{task.key}</span>
+        <span className="flex items-center gap-1.5 text-xs text-[#3a3a44]">
+          <span className={cn('size-[7px] rounded-full', PRIORITY_DOT[task.priority])} />
           {PRIORITY_LABEL[task.priority]}
         </span>
       </div>
-      <p className="mt-1.5 text-[14px] leading-snug font-medium break-words">{task.title}</p>
+      <p className="mt-2.5 text-[15px] leading-[1.4] font-medium tracking-[-0.01em] break-words">
+        {task.title}
+      </p>
       {task.labels.length > 0 && (
-        <ul className="mt-2.5 flex flex-wrap gap-1">
+        <ul className="mt-2.5 flex flex-wrap gap-1.5">
           {task.labels.map((l) => (
             <li
               key={l.id}
-              className="rounded-full px-2 py-0.5 text-[11px] font-medium"
+              className="rounded-full px-2.5 py-[3px] text-xs font-medium"
               style={{
                 backgroundColor: `color-mix(in oklch, ${l.color} 14%, white)`,
                 color: `color-mix(in oklch, ${l.color} 72%, black)`,
@@ -94,39 +111,47 @@ function CardBody({ task }: { task: TaskDto }) {
           ))}
         </ul>
       )}
-      {(task.dueDate || task.assignee) && (
-        <div className="mt-3 flex items-center justify-between gap-2 text-xs">
-          {task.dueDate ? (
-            <span
-              className={cn(
-                'flex items-center gap-1',
-                overdue ? 'font-medium text-[#d70015]' : 'text-muted-foreground',
-              )}
-            >
-              <CalendarDays className="size-3.5" />
-              {overdue ? 'Overdue · ' : ''}
+      <div className="mt-2.5 flex min-h-[26px] items-center justify-between gap-2 text-xs">
+        {task.dueDate ? (
+          overdue ? (
+            <span className="inline-flex items-center gap-[5px] rounded-full bg-[rgba(230,60,40,.1)] px-2.5 py-[3px] font-medium text-[#b3261e]">
+              <Clock className="size-3" />
+              <span className="sr-only">Overdue, </span>
               {new Date(task.dueDate).toLocaleDateString(undefined, {
                 day: 'numeric',
                 month: 'short',
               })}
             </span>
           ) : (
-            <span />
-          )}
-          {task.assignee && (
-            <span className="flex min-w-0 items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="bg-primary/10 text-primary grid size-5 shrink-0 place-items-center rounded-full text-[10px] font-semibold"
-              >
-                {initials(task.assignee.name)}
-              </span>
-              <span className="text-muted-foreground max-w-24 truncate">{task.assignee.name}</span>
+            <span className="flex items-center gap-1 text-[#3a3a44]">
+              <CalendarDays className="size-3.5" />
+              {new Date(task.dueDate).toLocaleDateString(undefined, {
+                day: 'numeric',
+                month: 'short',
+              })}
             </span>
-          )}
-        </div>
-      )}
-      {!task.assignee && <p className="text-muted-foreground/70 mt-2 text-xs">Unassigned</p>}
+          )
+        ) : (
+          <span />
+        )}
+        {task.assignee ? (
+          <span className="flex min-w-0 items-center gap-[7px] text-[#3a3a44]">
+            <span
+              aria-hidden="true"
+              className="grid size-6 shrink-0 place-items-center rounded-full text-[10px] font-semibold"
+              style={{
+                background: avatarTint(task.assignee.name)[0],
+                color: avatarTint(task.assignee.name)[1],
+              }}
+            >
+              {initials(task.assignee.name)}
+            </span>
+            <span className="max-w-28 truncate">{task.assignee.name}</span>
+          </span>
+        ) : (
+          <span className="text-[#6b6b76]">Unassigned</span>
+        )}
+      </div>
     </>
   );
 }
@@ -149,7 +174,7 @@ function TaskCard({
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        'bg-card cursor-pointer list-none rounded-xl p-3.5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] ring-1 ring-black/[0.06] transition-shadow duration-200 outline-none hover:shadow-lift focus-visible:ring-2 focus-visible:ring-ring',
+        'flex cursor-grab list-none flex-col rounded-[18px] border border-black/[0.04] bg-white/90 p-3.5 shadow-[0_6px_18px_rgb(30_30_60/0.06)] transition-shadow duration-200 outline-none hover:shadow-[0_10px_26px_rgb(30_30_60/0.1)] focus-visible:ring-4 focus-visible:ring-ring/20 active:cursor-grabbing',
         isDragging && 'opacity-40',
       )}
       onClick={() => onOpen(task.id)}
@@ -184,7 +209,7 @@ function AddTask({ onAdd, pending }: { onAdd: (title: string) => void; pending: 
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="text-muted-foreground hover:text-foreground flex h-9 items-center gap-1.5 rounded-lg px-2 text-[13px] font-medium transition-colors outline-none hover:bg-black/[0.05] focus-visible:ring-3 focus-visible:ring-ring/30"
+        className="text-[#5f5f6b] hover:text-foreground flex h-11 items-center justify-center gap-1.5 rounded-2xl border border-dashed border-black/[0.12] text-sm transition-colors outline-none hover:border-black/20 hover:bg-white/50 focus-visible:ring-4 focus-visible:ring-ring/15"
       >
         <Plus className="size-4" />
         Add task
@@ -201,13 +226,13 @@ function AddTask({ onAdd, pending }: { onAdd: (title: string) => void; pending: 
         placeholder="What needs doing?"
         aria-label="New task title"
         maxLength={200}
-        className="border-input bg-card placeholder:text-muted-foreground h-10 w-full rounded-xl border px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25"
+        className="placeholder:text-muted-foreground h-11 w-full rounded-2xl border border-black/[0.08] bg-white/85 px-3.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/15"
       />
       <div className="flex items-center gap-2">
         <button
           type="submit"
           disabled={pending || !title.trim()}
-          className="bg-primary text-primary-foreground h-8 rounded-lg px-3 text-[13px] font-medium transition-[opacity,transform] hover:bg-[#0077ed] active:scale-[0.98] disabled:opacity-50"
+          className="bg-foreground text-background h-9 rounded-full px-4 text-[13px] font-medium transition-[opacity,transform] hover:bg-foreground/85 active:scale-[0.98] disabled:opacity-50"
         >
           Add
         </button>
@@ -230,7 +255,9 @@ function Column({
   onOpen,
   onAdd,
   adding,
+  index,
 }: {
+  index: number;
   status: TaskStatusName;
   tasks: TaskDto[];
   disabled: boolean;
@@ -240,17 +267,20 @@ function Column({
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: columnId(status) });
   return (
-    <section
+    <motion.section
       aria-label={COLUMN_LABEL[status]}
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1], delay: 0.05 * index }}
       className={cn(
-        'flex w-[292px] shrink-0 flex-col gap-2.5 rounded-2xl bg-black/[0.035] p-2.5 transition-colors duration-200',
-        isOver && 'bg-primary/[0.07] ring-1 ring-primary/25',
+        'glass glass-flat flex w-[276px] shrink-0 flex-col gap-2.5 rounded-3xl p-3.5 transition-[background-color,box-shadow] duration-200',
+        isOver && '!bg-white/85 ring-2 ring-primary/30',
       )}
     >
-      <h2 className="flex items-center gap-2 px-1.5 pt-0.5 text-[13px] font-semibold">
+      <h2 className="flex items-center gap-2 px-1.5 pt-1 pb-0.5 text-sm font-semibold">
         <span className={cn('size-2 rounded-full', STATUS_DOT[status])} />
         {COLUMN_LABEL[status]}
-        <span className="text-muted-foreground ml-auto rounded-full bg-black/[0.06] px-2 py-px text-xs font-medium">
+        <span className="ml-auto grid h-[22px] min-w-6 place-items-center rounded-full bg-black/[0.06] px-[7px] text-xs font-semibold text-[#3a3a44]">
           {tasks.length}
         </span>
       </h2>
@@ -262,7 +292,7 @@ function Column({
         </ul>
       </SortableContext>
       <AddTask pending={adding} onAdd={(title) => onAdd(status, title)} />
-    </section>
+    </motion.section>
   );
 }
 
@@ -367,10 +397,11 @@ export function Board({ workspaceId, projectId, tasks, filtered, onOpen }: Board
         onDragEnd={onDragEnd}
         onDragCancel={() => setActiveId(null)}
       >
-        <div className="-mx-4 flex items-start gap-3 overflow-x-auto px-4 pb-6 sm:-mx-6 sm:px-6">
-          {TASK_STATUSES.map((status) => (
+        <div className="-mx-2 flex items-start gap-4 overflow-x-auto px-2 pb-6">
+          {TASK_STATUSES.map((status, index) => (
             <Column
               key={status}
+              index={index}
               status={status}
               tasks={groups[status]}
               disabled={filtered}
@@ -382,7 +413,7 @@ export function Board({ workspaceId, projectId, tasks, filtered, onOpen }: Board
         </div>
         <DragOverlay>
           {active ? (
-            <div className="bg-card w-[270px] rotate-1 cursor-grabbing rounded-xl p-3.5 shadow-float ring-1 ring-black/[0.08]">
+            <div className="w-[260px] rotate-1 cursor-grabbing rounded-[18px] border border-black/[0.04] bg-white p-3.5 shadow-[0_24px_50px_rgb(30_30_60/0.18)]">
               <CardBody task={active} />
             </div>
           ) : null}

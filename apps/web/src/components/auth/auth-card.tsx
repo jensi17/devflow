@@ -1,5 +1,8 @@
+'use client';
+
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import { motion } from 'framer-motion';
 import { Wordmark } from '@/components/brand/logo-mark';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
@@ -22,23 +25,33 @@ export function AuthCard({
   footerHref,
 }: AuthCardProps) {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 p-4">
-      <Wordmark className="text-lg" />
-      <Card className="w-full max-w-sm shadow-lift [--card-spacing:--spacing(6)]">
-        <CardHeader>
-          <CardTitle className="text-[22px] tracking-[-0.02em]">{title}</CardTitle>
-          <CardDescription>{description}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {children}
-          <p className="text-muted-foreground text-center text-sm">
-            {footerText}{' '}
-            <Link href={footerHref} className="text-primary font-medium hover:underline">
-              {footerLinkText}
-            </Link>
-          </p>
-        </CardContent>
-      </Card>
+    <main className="relative z-10 flex min-h-screen flex-col items-center justify-center gap-7 p-5">
+      <motion.div
+        className="flex w-full max-w-[420px] flex-col items-center gap-7"
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+      >
+        <Wordmark large />
+        <Card className="w-full rounded-[28px] shadow-[0_1px_0_rgb(255_255_255/0.9)_inset,0_24px_60px_rgb(30_30_60/0.10)] [--card-spacing:--spacing(9)]">
+          <CardHeader className="gap-1.5">
+            <CardTitle className="text-[28px] font-bold tracking-[-0.025em]">{title}</CardTitle>
+            <CardDescription className="text-[15px] leading-relaxed">{description}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            {children}
+            <p className="text-muted-foreground text-center text-sm">
+              {footerText}{' '}
+              <Link href={footerHref} className="text-primary font-medium hover:underline">
+                {footerLinkText}
+              </Link>
+            </p>
+          </CardContent>
+        </Card>
+        <p className="text-xs text-[#6b6b76]">
+          Tasks, commits and pull requests in one calm place.
+        </p>
+      </motion.div>
     </main>
   );
 }

@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useParams, usePathname } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight } from 'lucide-react';
 import { getProject, projectKeys } from '@/lib/projects';
 import { getWorkspace, workspaceKeys } from '@/lib/workspaces';
 
@@ -44,12 +43,16 @@ export function Breadcrumbs() {
 
   return (
     <nav aria-label="Breadcrumb" className="min-w-0">
-      <ol className="flex min-w-0 items-center gap-1 text-[13.5px]">
+      <ol className="flex min-w-0 items-center gap-1.5 text-sm">
         {crumbs.map((c, i) => (
           <li key={`${c.label}-${i}`} className="flex min-w-0 items-center gap-1">
-            {i > 0 && <ChevronRight className="text-muted-foreground/60 size-3.5 shrink-0" />}
+            {i > 0 && (
+              <span aria-hidden="true" className="text-muted-foreground/70">
+                ›
+              </span>
+            )}
             {i === last || !c.href ? (
-              <span aria-current="page" className="truncate font-semibold">
+              <span aria-current="page" className="truncate font-medium">
                 {c.label}
               </span>
             ) : (

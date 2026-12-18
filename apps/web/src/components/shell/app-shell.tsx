@@ -2,6 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Menu, X } from 'lucide-react';
 import { RequireAuth } from '@/components/auth/require-auth';
 import { NotificationBell } from '@/components/realtime/notification-bell';
@@ -16,12 +17,13 @@ function CloseOnNavigate({ onNavigate }: { onNavigate: () => void }) {
 }
 
 /**
- * The frame around every signed-in page: sidebar on wide screens, a slide-over menu on narrow ones,
- * and a top bar with breadcrumbs and the notification bell. Pages only render their own content.
+ * The frame around every signed-in page: a floating glass sidebar on wide screens, a slide-over menu
+ * on narrow ones, and a top row with breadcrumbs and the notification bell. Pages render content only.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
+
   useEffect(() => {
     if (!menuOpen) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false);
@@ -33,44 +35,55 @@ export function AppShell({ children }: { children: ReactNode }) {
     <RequireAuth>
       <a
         href="#main"
-        className="bg-card sr-only z-50 rounded-lg px-3 py-2 text-sm shadow-float focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+        className="glass sr-only z-50 rounded-xl px-3 py-2 text-sm focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
       >
         Skip to content
       </a>
       <Suspense fallback={null}>
         <CloseOnNavigate onNavigate={closeMenu} />
       </Suspense>
-      <div className="flex min-h-screen">
-        <aside className="bg-sidebar sticky top-0 hidden h-screen w-64 shrink-0 border-r border-black/[0.06] lg:block">
+      <div className="relative z-10 flex min-h-screen gap-5 p-3 sm:p-5">
+        <aside className="glass sticky top-5 hidden h-[calc(100vh-2.5rem)] w-[264px] shrink-0 rounded-3xl lg:block">
           <Suspense fallback={null}>
-            <Sidebar />
+            <Sidebar group="desktop" />
           </Suspense>
         </aside>
 
-        {menuOpen && (
-          <div className="fixed inset-0 z-40 lg:hidden">
-            <button
-              type="button"
-              aria-label="Close menu"
-              className="anim-fade absolute inset-0 bg-black/30 backdrop-blur-sm"
-              onClick={() => setMenuOpen(false)}
-            />
-            <aside className="anim-drawer-left bg-sidebar absolute inset-y-0 left-0 w-72 max-w-[85vw] shadow-float">
-              <Suspense fallback={null}>
-                <Sidebar onNavigate={closeMenu} />
-              </Suspense>
-            </aside>
-          </div>
-        )}
+        <AnimatePresence>
+          {menuOpen && (
+            <div className="fixed inset-0 z-40 lg:hidden">
+              <motion.button
+                type="button"
+                aria-label="Close menu"
+                className="absolute inset-0 bg-black/20 backdrop-blur-sm"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={closeMenu}
+              />
+              <motion.aside
+                className="glass absolute inset-y-3 left-3 w-72 max-w-[85vw] rounded-3xl"
+                initial={{ x: '-110%' }}
+                animate={{ x: 0 }}
+                exit={{ x: '-110%' }}
+                transition={{ type: 'spring', stiffness: 380, damping: 38 }}
+              >
+                <Suspense fallback={null}>
+                  <Sidebar group="mobile" onNavigate={closeMenu} />
+                </Suspense>
+              </motion.aside>
+            </div>
+          )}
+        </AnimatePresence>
 
-        <div className="flex min-w-0 flex-1 flex-col">
-          <header className="bg-canvas/80 sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-black/[0.06] px-4 backdrop-blur-xl sm:px-6">
+        <div className="flex min-w-0 flex-1 flex-col gap-[22px]">
+          <header className="flex h-12 items-center gap-3 px-2">
             <button
               type="button"
               aria-label={menuOpen ? 'Close menu' : 'Open menu'}
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((o) => !o)}
-              className="hover:bg-black/[0.05] grid size-9 place-items-center rounded-lg transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/30 lg:hidden"
+              className="grid size-10 place-items-center rounded-full transition-colors outline-none hover:bg-white/60 focus-visible:ring-4 focus-visible:ring-ring/15 lg:hidden"
             >
               {menuOpen ? <X className="size-5" /> : <Menu className="size-5" />}
             </button>
@@ -81,7 +94,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
             <NotificationBell />
           </header>
-          <main id="main" className="min-w-0 flex-1">
+          <main id="main" className="min-w-0 flex-1 pb-6">
             {children}
           </main>
         </div>

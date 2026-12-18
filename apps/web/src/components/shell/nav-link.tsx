@@ -1,14 +1,18 @@
+'use client';
+
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 
-/** One row in the sidebar. The current page gets a white "pill" so you always know where you are. */
+/** One row in the sidebar. A white pill glides to whichever row is current (shared layout animation). */
 export function NavLink({
   href,
   active,
   icon,
   children,
   nested,
+  strong,
   onNavigate,
 }: {
   href: string;
@@ -16,6 +20,7 @@ export function NavLink({
   icon?: ReactNode;
   children: ReactNode;
   nested?: boolean;
+  strong?: boolean;
   onNavigate?: () => void;
 }) {
   return (
@@ -24,15 +29,22 @@ export function NavLink({
       onClick={onNavigate}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'group flex h-9 items-center gap-2.5 rounded-[10px] px-2.5 text-[13.5px] font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/30',
-        nested && 'h-8 pl-9 text-[13px]',
-        active
-          ? 'bg-card text-foreground shadow-xs ring-1 ring-black/[0.06]'
-          : 'text-muted-foreground hover:text-foreground hover:bg-black/[0.04]',
+        'relative flex h-10 items-center gap-2.5 rounded-xl px-3 text-sm outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/15',
+        nested && 'ml-[18px]',
+        active || strong
+          ? 'font-semibold text-foreground'
+          : 'text-[#3a3a44] hover:bg-white/60 hover:text-foreground',
       )}
     >
-      {icon && <span className="text-current [&_svg]:size-4">{icon}</span>}
-      <span className="min-w-0 flex-1 truncate">{children}</span>
+      {active && (
+        <motion.span
+          layoutId="nav-active"
+          className="absolute inset-0 rounded-xl bg-white/85 shadow-[0_2px_8px_rgb(0_0_0/0.04)]"
+          transition={{ type: 'spring', stiffness: 500, damping: 40 }}
+        />
+      )}
+      {icon && <span className="relative [&_svg]:size-[17px]">{icon}</span>}
+      <span className="relative min-w-0 flex-1 truncate">{children}</span>
     </Link>
   );
 }

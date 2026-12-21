@@ -32,6 +32,12 @@ export class GitHubController {
     res.json(ok(await this.accounts.status(req.user!.id)));
   };
 
+  /** Connect with a pasted personal access token. The body is validated by the route (Zod). */
+  connectToken: RequestHandler = async (req, res) => {
+    const status = await this.accounts.connectWithToken(req.user!.id, req.body.token);
+    res.json(ok(status, 'GitHub connected'));
+  };
+
   /** Returns the GitHub URL as JSON (the browser navigates there), because an XHR cannot follow it. */
   connect: RequestHandler = (req, res) => {
     const { url, nonce } = this.accounts.startConnect(req.user!.id);

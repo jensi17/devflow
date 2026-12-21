@@ -3,11 +3,13 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { GitHubTokenForm } from '@/components/github/github-token-form';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { describeAuthError } from '@/lib/auth-errors';
 import {
   connectProjectRepository,
+  disconnectGitHub,
   disconnectProjectRepository,
   getGitHubStatus,
   getProjectRepository,
@@ -82,9 +84,19 @@ export function RepositorySection({
     },
   });
 
+  const disconnectAccount = useMutation({
+    mutationFn: disconnectGitHub,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['github'] }),
+  });
+
   const repo = repository.data?.repository;
   const error =
-    connect.error ?? sync.error ?? registerHook.error ?? disconnect.error ?? repos.error;
+    connect.error ??
+    sync.error ??
+    registerHook.error ??
+    disconnect.error ??
+    disconnectAccount.error ??
+    repos.error;
 
   return (
     <section className="space-y-2">
@@ -93,16 +105,47 @@ export function RepositorySection({
         <p className="text-muted-foreground text-sm">GitHub is not set up on this server yet.</p>
       )}
       {status.data?.configured && !status.data.connected && (
-        <p className="text-muted-foreground text-sm">
-          Connect your GitHub account on the{' '}
-          <Link
-            href="/dashboard"
-            className="underline decoration-black/25 underline-offset-4 hover:decoration-current"
+        <div className="space-y-3 rounded-2xl bg-white/60 p-4">
+          <p className="text-muted-foreground text-sm">
+            Connect your own GitHub account first. Your token is private to you: other members of
+            this workspace never see it.
+          </p>
+          <GitHubTokenForm />
+          {status.data.oauthAvailable && (
+            <p className="text-muted-foreground text-xs">
+              Prefer to sign in with GitHub? Use the button on the{' '}
+              <Link
+                href="/dashboard"
+                className="underline decoration-black/25 underline-offset-4 hover:decoration-current"
+              >
+                dashboard
+              </Link>
+              .
+            </p>
+          )}
+        </div>
+      )}
+      {status.data?.connected && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span>
+            Your GitHub: <strong>{status.data.login}</strong>{' '}
+            <span className="text-muted-foreground">
+              ({status.data.method === 'token' ? 'personal access token' : 'OAuth'})
+            </span>
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={disconnectAccount.isPending}
+            onClick={() => {
+              if (window.confirm('Disconnect your GitHub account? Your stored token is deleted.')) {
+                disconnectAccount.mutate();
+              }
+            }}
           >
-            dashboard
-          </Link>{' '}
-          first.
-        </p>
+            Disconnect GitHub
+          </Button>
+        </div>
       )}
 
       {repo && (

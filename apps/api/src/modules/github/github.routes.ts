@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { connectRepositorySchema } from '@devflow/shared';
+import { connectRepositorySchema, connectTokenSchema } from '@devflow/shared';
 import { validateBody } from '../../common/validate';
 import type { Env } from '../../config/env';
 import type { PrismaClient } from '../../generated/prisma/client';
@@ -40,6 +40,7 @@ export function createGitHubRouter(deps: {
 
   router.get('/github/status', auth, c.status);
   router.post('/github/connect', auth, c.connect);
+  router.put('/github/token', auth, validateBody(connectTokenSchema), c.connectToken);
   router.get('/github/callback', c.callback);
   router.delete('/github/connection', auth, c.disconnect);
   router.get('/github/repos', auth, c.listRepos);

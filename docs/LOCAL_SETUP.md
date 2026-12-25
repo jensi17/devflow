@@ -68,4 +68,5 @@ The app runs without GitHub, Redis or Resend configured. Features that need them
 ## Troubleshooting
 
 - **`Authentication failed ... devflow`**: something else is on the port you are connecting to. Check `DATABASE_URL` uses port 5433.
+- **Port 5433 is already in use** (for example a second native PostgreSQL on Windows): pick another free port, such as 5434. In your `.env` set `POSTGRES_PORT=5434` and change the port in `DATABASE_URL` to match, then run `docker compose up -d` again. `docker compose ps` shows which host port the container really got.
 - **Docker Desktop "unable to start"**: WSL is probably not installed. Run `wsl --install --no-distribution` in an admin PowerShell, then restart Windows.

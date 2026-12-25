@@ -4,15 +4,14 @@ import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { AppHeader } from '@/components/app-header';
 import { useAuth } from '@/components/auth/auth-provider';
-import { RequireAuth } from '@/components/auth/require-auth';
+import { Page } from '@/components/shell/page';
+import { ProjectTabs } from '@/components/projects/project-tabs';
 import { useRealtime } from '@/components/realtime/realtime-provider';
 import { Board } from '@/components/projects/board';
 import { ProjectSettings } from '@/components/projects/project-settings';
 import { TaskPanel } from '@/components/projects/task-panel';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Search } from 'lucide-react';
 import { ApiRequestError } from '@/lib/api';
 import { describeAuthError } from '@/lib/auth-errors';
 import { getProject, listLabels, listProjectMembers, listTasks, projectKeys } from '@/lib/projects';
@@ -59,21 +58,21 @@ function ProjectContent({ workspaceId, projectId }: { workspaceId: string; proje
   if (failure) {
     const missing = failure instanceof ApiRequestError && failure.status === 404;
     return (
-      <main className="mx-auto max-w-2xl space-y-3 p-6">
+      <Page className="space-y-3">
         <p role="alert" className="text-sm">
           {missing ? 'Project not found.' : describeAuthError(failure)}
         </p>
         <Link href={`/workspaces/${workspaceId}`} className="text-sm underline">
           Back to workspace
         </Link>
-      </main>
+      </Page>
     );
   }
   if (!project.data || !workspace.data) {
     return (
-      <main className="p-6">
+      <Page>
         <p className="text-muted-foreground text-sm">Loading…</p>
-      </main>
+      </Page>
     );
   }
 
@@ -88,52 +87,50 @@ function ProjectContent({ workspaceId, projectId }: { workspaceId: string; proje
   const openTask = openId ? all.find((t) => t.id === openId) : undefined;
 
   return (
-    <main className="flex min-h-screen flex-col gap-4 p-6">
-      <AppHeader />
-      <div className="space-y-3">
-        <Link
-          href={`/workspaces/${workspaceId}`}
-          className="text-muted-foreground text-sm underline"
-        >
-          ← {workspace.data.workspace.name}
-        </Link>
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-xl font-semibold">
-            <span className="bg-muted mr-2 rounded px-1.5 py-0.5 font-mono text-sm">
-              {project.data.project.key}
-            </span>
+    <Page wide className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4 px-1">
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[13px] font-semibold tracking-[0.04em] text-[#0a5bbd]">
+            {project.data.project.key}
+          </span>
+          <h1 className="text-[34px] leading-[1.05] font-bold tracking-[-0.035em] sm:text-[40px]">
             {project.data.project.name}
           </h1>
-          <Input
-            aria-label="Search tasks"
-            placeholder="Search tasks"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="h-8 w-48"
-          />
-          <label className="flex items-center gap-1.5 text-sm">
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <ProjectTabs workspaceId={workspaceId} projectId={projectId} />
+          <label className="glass glass-flat flex h-11 items-center gap-2 rounded-full px-3.5">
+            <Search className="text-muted-foreground size-4 shrink-0" />
             <input
-              type="checkbox"
-              checked={onlyMine}
-              onChange={(e) => setOnlyMine(e.target.checked)}
+              type="search"
+              aria-label="Search tasks"
+              placeholder="Search tasks"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="placeholder:text-muted-foreground w-36 border-0 bg-transparent text-sm outline-none"
             />
-            Assigned to me
           </label>
-          <Link
-            href={`/workspaces/${workspaceId}/projects/${projectId}/analytics`}
-            className="ml-auto text-sm underline"
+          <button
+            type="button"
+            role="switch"
+            aria-checked={onlyMine}
+            onClick={() => setOnlyMine((v) => !v)}
+            className={
+              'glass glass-flat h-11 rounded-full px-4 text-sm transition-colors outline-none focus-visible:ring-4 focus-visible:ring-ring/15 ' +
+              (onlyMine ? 'font-medium text-primary !bg-primary/10' : 'hover:!bg-white/80')
+            }
           >
-            Analytics
-          </Link>
+            Assigned to me
+          </button>
           {atLeast(myRole, 'MANAGER') && (
-            <Button
-              variant="outline"
-              size="sm"
+            <button
+              type="button"
               onClick={() => setShowSettings((v) => !v)}
               aria-expanded={showSettings}
+              className="glass glass-flat h-11 rounded-full px-4 text-sm transition-colors outline-none hover:!bg-white/80 focus-visible:ring-4 focus-visible:ring-ring/15"
             >
               {showSettings ? 'Hide settings' : 'Project settings'}
-            </Button>
+            </button>
           )}
         </div>
       </div>
@@ -172,7 +169,7 @@ function ProjectContent({ workspaceId, projectId }: { workspaceId: string; proje
           onClose={() => setOpenId(null)}
         />
       )}
-    </main>
+    </Page>
   );
 }
 
@@ -183,10 +180,8 @@ function ProjectRoute() {
 
 export default function ProjectPage() {
   return (
-    <RequireAuth>
-      <Suspense>
-        <ProjectRoute />
-      </Suspense>
-    </RequireAuth>
+    <Suspense>
+      <ProjectRoute />
+    </Suspense>
   );
 }

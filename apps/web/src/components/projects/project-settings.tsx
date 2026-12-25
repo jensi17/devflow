@@ -121,7 +121,7 @@ export function ProjectSettings({
 
         <section className="space-y-2">
           <h3 className="text-sm font-semibold">Members</h3>
-          <ul className="divide-y rounded-md border">
+          <ul className="divide-y divide-black/[0.06] overflow-hidden rounded-xl ring-1 ring-black/[0.06]">
             {projectMembers.data?.members.map((m) => (
               <li
                 key={m.userId}

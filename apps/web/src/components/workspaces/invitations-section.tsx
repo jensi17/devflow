@@ -96,7 +96,7 @@ export function InvitationsSection({ workspaceId, myRole }: Props) {
                 id="invite-role"
                 value={role}
                 onChange={(e) => setRole(e.target.value as WorkspaceRoleName)}
-                className="border-input bg-background h-9 rounded-md border px-2 text-sm"
+                className="border-input bg-card h-9 rounded-[10px] border px-2.5 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25"
               >
                 {WORKSPACE_ROLES.filter((r) => atLeast(myRole, r)).map((r) => (
                   <option key={r} value={r}>
@@ -150,7 +150,7 @@ export function InvitationsSection({ workspaceId, myRole }: Props) {
           {pending.data?.invitations.length === 0 && (
             <p className="text-muted-foreground text-sm">No pending invitations.</p>
           )}
-          <ul className="divide-y rounded-md border empty:hidden">
+          <ul className="divide-y divide-black/[0.06] overflow-hidden rounded-xl ring-1 ring-black/[0.06] empty:hidden">
             {pending.data?.invitations.map((i) => (
               <li key={i.id} className="flex items-center gap-2 px-3 py-2 text-sm">
                 <div className="min-w-0 flex-1">

@@ -54,7 +54,12 @@ export function TaskGitHub({
         {pullRequests.map((p) => (
           <li key={`pr-${p.number}`} className="flex items-start gap-2">
             <span className={`rounded px-1.5 py-0.5 text-xs ${PR_STYLE[p.state]}`}>{p.state}</span>
-            <a href={p.url} target="_blank" rel="noreferrer" className="break-words underline">
+            <a
+              href={p.url}
+              target="_blank"
+              rel="noreferrer"
+              className="break-words underline decoration-black/25 underline-offset-4 hover:decoration-current"
+            >
               #{p.number} {p.title}
             </a>
             {p.ci && (
@@ -74,8 +79,15 @@ export function TaskGitHub({
         ))}
         {commits.map((c) => (
           <li key={c.sha} className="flex items-start gap-2">
-            <code className="bg-muted rounded px-1.5 py-0.5 text-xs">{c.sha.slice(0, 7)}</code>
-            <a href={c.url} target="_blank" rel="noreferrer" className="break-words underline">
+            <code className="bg-muted text-muted-foreground rounded-md px-1.5 py-0.5 font-mono text-[11px]">
+              {c.sha.slice(0, 7)}
+            </code>
+            <a
+              href={c.url}
+              target="_blank"
+              rel="noreferrer"
+              className="break-words underline decoration-black/25 underline-offset-4 hover:decoration-current"
+            >
               {c.message.split('\n')[0]}
             </a>
           </li>

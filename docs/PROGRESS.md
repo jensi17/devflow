@@ -69,6 +69,12 @@
   - Dependency audit: patched `ws` and `effect` via overrides; test-tooling advisories documented
   - Deployed on free tiers (Vercel web + same-origin proxy, Render API in Singapore, Neon database); see `DEPLOYMENT.md` for what is and is not verified. **AWAITING CONFIG:** GitHub OAuth/webhooks and Upstash; real sign-in over the proxy still to confirm; Render free plan sleeps
 
+- **UI/UX overhaul (between Phases 9 and 10, frontend only)**
+  - Persistent app shell: sidebar (workspace switcher, projects, Board and Analytics per project), top bar with breadcrumbs and notifications, slide-over menu on phones. Every signed-in page lives in the `(app)` route group; URLs did not change
+  - Soft-glass design ported from the Claude design canvas: Inter, frosted panels, pastel backdrop, new logo, 3D icons; restyled shell, auth, Home, board, analytics, drawer, bell (see `DESIGN.md`)
+  - Framer Motion added for subtle motion (page ease-in, gliding nav pill, springs, staggered entrances), reduced-motion safe
+  - No API, schema, or behaviour changes; 357 API tests still pass; production build passes
+
 ## In progress
 
 - Nothing

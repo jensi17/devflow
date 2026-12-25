@@ -24,6 +24,10 @@ export const getGitHubStatus = () => apiRequest<GitHubStatusDto>('/github/status
 export const startGitHubConnect = () =>
   apiRequest<{ url: string }>('/github/connect', { method: 'POST', auth: true });
 
+/** The token goes in the request body over HTTPS and is never kept in the browser. */
+export const connectGitHubToken = (token: string) =>
+  apiRequest<GitHubStatusDto>('/github/token', { method: 'PUT', body: { token }, auth: true });
+
 export const disconnectGitHub = () =>
   apiRequest<null>('/github/connection', { method: 'DELETE', auth: true });
 

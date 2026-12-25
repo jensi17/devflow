@@ -34,6 +34,10 @@ Subtle, and always an answer to something or very slow:
 
 Cards on the board do not use Framer layout animation: dnd-kit owns their transforms.
 
+## Board layout
+
+Five columns share the width equally (CSS grid with a 176px minimum), stretch to the same height, and keep their "Add task" rows aligned along the bottom. When the screen is too narrow for five, the board scrolls sideways instead of squeezing. Each column is a container: when it is narrow, the card footer shows the assignee as an initials avatar (name on hover) and shows the full name when there is room.
+
 ## Navigation model
 
 All signed-in routes sit in `src/app/(app)/`. Its layout renders `AppShell` once, so moving between pages keeps the sidebar and top row in place.

@@ -16,6 +16,22 @@ Not in this phase: webhooks (live updates, review status, CI runs). Those are Ph
 
 Losing or changing `TOKEN_ENCRYPTION_KEY` makes stored tokens unreadable; users are asked to reconnect (they are not corrupted or leaked).
 
+## Connecting with a personal access token (PAT)
+
+Every user can connect their own GitHub account by pasting a personal access token, with no OAuth app needed. Only `TOKEN_ENCRYPTION_KEY` has to be set on the server. The form is in the project settings (GitHub repository) and on the Home page.
+
+```
+Browser ──PUT /github/token {token}──▶ API
+API: Zod shape check, GET api.github.com/user with the token (GitHub decides if it is valid),
+     encrypt (AES-256-GCM), store in GitHubAccount (scopes = "personal-access-token")
+```
+
+- **One storage, two ways in.** A PAT is saved in the same `GitHubAccount` row as an OAuth token, so repository listing, linking and sync did not change. `status.method` says `oauth` or `token`.
+- **Validated before it is saved.** A token GitHub rejects gives 422 `GITHUB_TOKEN_REJECTED` and nothing is stored. The same GitHub account cannot be linked to two users (409 `GITHUB_ACCOUNT_TAKEN`).
+- **Private to its owner.** The token is encrypted at rest, never returned by any endpoint, never logged, never put in the URL, and the web app keeps it only in component state while typing (cleared after sending; no localStorage). Sync and "list my repositories" use the signed-in caller's own token, so other workspace members never use or see it.
+- **GitHub's real permissions apply.** Repository lists and sync run with the user's own token, so GitHub shows only what that token may read. For a classic token, `repo` covers private repositories; a fine-grained token needs read access to Contents and Pull requests (and Administration to register webhooks).
+- **Disconnect** deletes the stored token (revoke it on GitHub too if the user wants it gone there).
+
 ## How it works
 
 ```

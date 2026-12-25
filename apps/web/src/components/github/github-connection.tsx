@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Section } from '@/components/shell/page';
+import { GitHubTokenForm } from '@/components/github/github-token-form';
 import { describeAuthError } from '@/lib/auth-errors';
 import { disconnectGitHub, getGitHubStatus, githubKeys, startGitHubConnect } from '@/lib/github';
 
@@ -78,7 +79,10 @@ export function GitHubConnection() {
         {s?.configured && s.connected && (
           <div className="flex items-center justify-between gap-2 text-sm">
             <span>
-              Connected as <strong>{s.login}</strong>
+              Connected as <strong>{s.login}</strong>{' '}
+              <span className="text-muted-foreground">
+                ({s.method === 'token' ? 'personal access token' : 'OAuth'})
+              </span>
             </span>
             <Button
               variant="outline"
@@ -95,9 +99,14 @@ export function GitHubConnection() {
           </div>
         )}
         {s?.configured && !s.connected && (
-          <Button onClick={() => connect.mutate()} disabled={connect.isPending}>
-            Connect GitHub
-          </Button>
+          <div className="space-y-4">
+            {s.oauthAvailable && (
+              <Button onClick={() => connect.mutate()} disabled={connect.isPending}>
+                Connect GitHub
+              </Button>
+            )}
+            <GitHubTokenForm />
+          </div>
         )}
         {(connect.error || disconnect.error) && (
           <p role="alert" className="text-destructive text-sm">

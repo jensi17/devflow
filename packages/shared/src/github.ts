@@ -42,10 +42,29 @@ const repoPart = z
 export const connectRepositorySchema = z.object({ owner: repoPart, name: repoPart });
 export type ConnectRepositoryInput = z.infer<typeof connectRepositorySchema>;
 
+/**
+ * A personal access token (PAT) the user pastes in. Only its shape is checked here (no spaces,
+ * plausible length); GitHub decides whether it is real when the server calls GET /user with it.
+ * Classic tokens look like `ghp_...`, fine-grained ones like `github_pat_...`.
+ */
+export const connectTokenSchema = z.object({
+  token: z
+    .string()
+    .trim()
+    .min(20, 'That token is too short')
+    .max(255, 'That token is too long')
+    .regex(/^[A-Za-z0-9_]+$/, 'A GitHub token has only letters, numbers and underscores'),
+});
+export type ConnectTokenInput = z.infer<typeof connectTokenSchema>;
+
 export interface GitHubStatusDto {
-  /** False when the server has no OAuth credentials or encryption key yet (AWAITING CONFIG). */
+  /** True when at least one way to connect works (a token needs only the encryption key). */
   configured: boolean;
+  /** "Connect with GitHub" (OAuth) needs the OAuth app credentials; false when those are unset. */
+  oauthAvailable: boolean;
   connected: boolean;
+  /** How the current connection was made; null when not connected. */
+  method: 'oauth' | 'token' | null;
   login: string | null;
 }
 

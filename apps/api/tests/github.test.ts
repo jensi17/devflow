@@ -174,7 +174,13 @@ describe('not configured (AWAITING CONFIG)', () => {
   it('reports it and refuses to start OAuth, but the app still works', async () => {
     const u = await makeUser();
     const status = await callUnconfigured('get', '/github/status', u);
-    expect(status.body.data).toEqual({ configured: false, connected: false, login: null });
+    expect(status.body.data).toEqual({
+      configured: false,
+      oauthAvailable: false,
+      connected: false,
+      method: null,
+      login: null,
+    });
     const start = await callUnconfigured('post', '/github/connect', u);
     expect(start.status).toBe(503);
     expect(start.body.error.code).toBe('GITHUB_NOT_CONFIGURED');
@@ -197,7 +203,13 @@ describe('connecting a GitHub account', () => {
     expect(decryptSecret(row.encryptedToken, KEY)).toMatch(/^tok-good-/);
 
     const status = await call('get', '/github/status', u);
-    expect(status.body.data).toEqual({ configured: true, connected: true, login: 'octocat' });
+    expect(status.body.data).toEqual({
+      configured: true,
+      oauthAvailable: true,
+      connected: true,
+      method: 'oauth',
+      login: 'octocat',
+    });
     expect(JSON.stringify(status.body)).not.toContain(row.encryptedToken);
   });
 
@@ -318,6 +330,143 @@ describe('connecting a GitHub account', () => {
       .send({ owner: 'acme', name: 'one' });
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('GITHUB_TOKEN_INVALID');
+  });
+});
+
+describe('connecting with a personal access token', () => {
+  const PAT = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789';
+  const putToken = (user: TestUser, token: string, target = call) =>
+    target('put', '/github/token', user).send({ token });
+
+  it('checks the token with GitHub, stores it encrypted and never returns it', async () => {
+    const u = await makeUser();
+    fake.viewers.set(PAT, { id: ++idCounter, login: 'patuser' });
+    const res = await putToken(u, PAT);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({
+      configured: true,
+      oauthAvailable: true,
+      connected: true,
+      method: 'token',
+      login: 'patuser',
+    });
+    expect(JSON.stringify(res.body)).not.toContain(PAT);
+
+    const row = await prisma.gitHubAccount.findUniqueOrThrow({ where: { userId: u.id } });
+    expect(row.encryptedToken).not.toContain(PAT);
+    expect(decryptSecret(row.encryptedToken, KEY)).toBe(PAT);
+
+    const status = await call('get', '/github/status', u);
+    expect(JSON.stringify(status.body)).not.toContain(PAT);
+    expect(status.body.data.method).toBe('token');
+  });
+
+  it('refuses a token GitHub does not accept and stores nothing', async () => {
+    const u = await makeUser();
+    const res = await putToken(u, 'ghp_thisTokenIsNotKnownToGitHub12345');
+    expect(res.status).toBe(422);
+    expect(res.body.error.code).toBe('GITHUB_TOKEN_REJECTED');
+    expect(await prisma.gitHubAccount.count({ where: { userId: u.id } })).toBe(0);
+  });
+
+  it('validates the shape before calling GitHub, and needs sign-in', async () => {
+    const u = await makeUser();
+    const before = fake.calls.length;
+    for (const bad of [
+      '',
+      'short',
+      'has spaces in it but is long enough to pass length',
+      'x'.repeat(300),
+    ]) {
+      const res = await putToken(u, bad);
+      expect(res.status).toBe(400);
+    }
+    expect(fake.calls.length).toBe(before);
+    const anon = await request(app).put('/api/v1/github/token').send({ token: PAT });
+    expect(anon.status).toBe(401);
+  });
+
+  it("keeps every user's token private: syncing and listing use only the caller's own", async () => {
+    const a = await makeUser();
+    const b = await makeUser();
+    const patB = 'ghp_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+    fake.viewers.set(PAT, { id: ++idCounter, login: 'user-a' });
+    fake.viewers.set(patB, { id: ++idCounter, login: 'user-b' });
+    addRepo('org', 'shared');
+    await putToken(a, PAT);
+
+    // B has not connected: A's token is not used for B.
+    const statusB = await call('get', '/github/status', b);
+    expect(statusB.body.data.connected).toBe(false);
+    const listB = await call('get', '/github/repos', b);
+    expect(listB.status).toBe(409);
+    expect(listB.body.error.code).toBe('GITHUB_NOT_CONNECTED');
+
+    await putToken(b, patB);
+    fake.calls.length = 0;
+    await call('get', '/github/repos', a);
+    await call('get', '/github/repos', b);
+    const auths = fake.calls.map((c) => c.auth);
+    expect(auths).toEqual([`Bearer ${PAT}`, `Bearer ${patB}`]);
+  });
+
+  it('refuses a GitHub account that is already linked to another user', async () => {
+    const a = await makeUser();
+    const b = await makeUser();
+    fake.viewers.set(PAT, { id: ++idCounter, login: 'same-person' });
+    expect((await putToken(a, PAT)).status).toBe(200);
+    const res = await putToken(b, PAT);
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('GITHUB_ACCOUNT_TAKEN');
+  });
+
+  it('disconnect deletes the token, and connecting again replaces it', async () => {
+    const u = await makeUser();
+    fake.viewers.set(PAT, { id: ++idCounter, login: 'patuser' });
+    await putToken(u, PAT);
+    expect((await call('delete', '/github/connection', u)).status).toBe(200);
+    expect(await prisma.gitHubAccount.count({ where: { userId: u.id } })).toBe(0);
+    expect((await putToken(u, PAT)).status).toBe(200);
+    expect(await prisma.gitHubAccount.count({ where: { userId: u.id } })).toBe(1);
+  });
+
+  it('works with only the encryption key (no OAuth app) and says so', async () => {
+    const keyOnly = testEnv({ TOKEN_ENCRYPTION_KEY: KEY });
+    const app2 = createApp(keyOnly, { prisma: ghPrisma, fetchFn: fakeFetch });
+    const u = await makeUser();
+    fake.viewers.set(PAT, { id: ++idCounter, login: 'patuser' });
+    const res = await request(app2)
+      .put('/api/v1/github/token')
+      .set('Authorization', `Bearer ${u.token}`)
+      .send({ token: PAT });
+    expect(res.status).toBe(200);
+    expect(res.body.data.oauthAvailable).toBe(false);
+    expect(res.body.data.configured).toBe(true);
+    const oauth = await request(app2)
+      .post('/api/v1/github/connect')
+      .set('Authorization', `Bearer ${u.token}`);
+    expect(oauth.status).toBe(503);
+  });
+
+  it('is unavailable (503) when the server has no encryption key', async () => {
+    const u = await makeUser();
+    const res = await putToken(u, PAT, callUnconfigured as unknown as typeof call);
+    expect(res.status).toBe(503);
+    expect(res.body.error.code).toBe('GITHUB_NOT_CONFIGURED');
+  });
+
+  it('lets a connected token pick a repository and sync, like OAuth', async () => {
+    const t = await makeTeam();
+    fake.viewers.set(PAT, { id: ++idCounter, login: 'patuser' });
+    addRepo('org', 'app');
+    await putToken(t.manager, PAT);
+    const res = await call('put', `${t.base}/github`, t.manager).send({
+      owner: 'org',
+      name: 'app',
+    });
+    expect(res.status).toBe(201);
+    expect((await call('post', `${t.base}/github/sync`, t.manager)).status).toBe(200);
   });
 });
 

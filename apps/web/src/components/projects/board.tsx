@@ -92,7 +92,7 @@ function CardBody({ task }: { task: TaskDto }) {
           {PRIORITY_LABEL[task.priority]}
         </span>
       </div>
-      <p className="mt-2.5 text-[15px] leading-[1.4] font-medium tracking-[-0.01em] break-words">
+      <p className="mt-2.5 line-clamp-2 text-[15px] leading-[1.4] font-medium tracking-[-0.01em] break-words">
         {task.title}
       </p>
       {task.labels.length > 0 && (
@@ -114,7 +114,7 @@ function CardBody({ task }: { task: TaskDto }) {
       <div className="mt-2.5 flex min-h-[26px] items-center justify-between gap-2 text-xs">
         {task.dueDate ? (
           overdue ? (
-            <span className="inline-flex items-center gap-[5px] rounded-full bg-[rgba(230,60,40,.1)] px-2.5 py-[3px] font-medium text-[#b3261e]">
+            <span className="inline-flex items-center gap-[5px] rounded-full bg-[rgba(230,60,40,.1)] px-2.5 py-[3px] font-medium whitespace-nowrap text-[#b3261e]">
               <Clock className="size-3" />
               <span className="sr-only">Overdue, </span>
               {new Date(task.dueDate).toLocaleDateString(undefined, {
@@ -123,7 +123,7 @@ function CardBody({ task }: { task: TaskDto }) {
               })}
             </span>
           ) : (
-            <span className="flex items-center gap-1 text-[#3a3a44]">
+            <span className="flex items-center gap-1 whitespace-nowrap text-[#3a3a44]">
               <CalendarDays className="size-3.5" />
               {new Date(task.dueDate).toLocaleDateString(undefined, {
                 day: 'numeric',
@@ -135,7 +135,10 @@ function CardBody({ task }: { task: TaskDto }) {
           <span />
         )}
         {task.assignee ? (
-          <span className="flex min-w-0 items-center gap-[7px] text-[#3a3a44]">
+          <span
+            className="flex min-w-0 items-center gap-[7px] text-[#3a3a44]"
+            title={task.assignee.name}
+          >
             <span
               aria-hidden="true"
               className="grid size-6 shrink-0 place-items-center rounded-full text-[10px] font-semibold"
@@ -146,7 +149,7 @@ function CardBody({ task }: { task: TaskDto }) {
             >
               {initials(task.assignee.name)}
             </span>
-            <span className="max-w-28 truncate">{task.assignee.name}</span>
+            <span className="hidden max-w-28 truncate @[200px]:inline">{task.assignee.name}</span>
           </span>
         ) : (
           <span className="text-[#6b6b76]">Unassigned</span>
@@ -174,7 +177,7 @@ function TaskCard({
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        'flex cursor-grab list-none flex-col rounded-[18px] border border-black/[0.04] bg-white/90 p-3.5 shadow-[0_6px_18px_rgb(30_30_60/0.06)] transition-shadow duration-200 outline-none hover:shadow-[0_10px_26px_rgb(30_30_60/0.1)] focus-visible:ring-4 focus-visible:ring-ring/20 active:cursor-grabbing',
+        'flex cursor-grab list-none flex-col rounded-[18px] border border-black/[0.04] bg-white/90 p-3 shadow-[0_6px_18px_rgb(30_30_60/0.06)] transition-shadow duration-200 outline-none hover:shadow-[0_10px_26px_rgb(30_30_60/0.1)] focus-visible:ring-4 focus-visible:ring-ring/20 active:cursor-grabbing',
         isDragging && 'opacity-40',
       )}
       onClick={() => onOpen(task.id)}
@@ -209,7 +212,7 @@ function AddTask({ onAdd, pending }: { onAdd: (title: string) => void; pending: 
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="text-[#5f5f6b] hover:text-foreground flex h-11 items-center justify-center gap-1.5 rounded-2xl border border-dashed border-black/[0.12] text-sm transition-colors outline-none hover:border-black/20 hover:bg-white/50 focus-visible:ring-4 focus-visible:ring-ring/15"
+        className="text-[#5f5f6b] hover:text-foreground flex h-11 w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-black/[0.12] text-sm transition-colors outline-none hover:border-black/20 hover:bg-white/50 focus-visible:ring-4 focus-visible:ring-ring/15"
       >
         <Plus className="size-4" />
         Add task
@@ -217,7 +220,7 @@ function AddTask({ onAdd, pending }: { onAdd: (title: string) => void; pending: 
     );
   }
   return (
-    <form onSubmit={submit} className="space-y-2">
+    <form onSubmit={submit} className="space-y-2.5">
       <input
         ref={input}
         value={title}
@@ -239,7 +242,7 @@ function AddTask({ onAdd, pending }: { onAdd: (title: string) => void; pending: 
         <button
           type="button"
           onClick={() => setOpen(false)}
-          className="text-muted-foreground hover:text-foreground h-8 rounded-lg px-2 text-[13px] font-medium"
+          className="text-muted-foreground hover:text-foreground h-9 rounded-full px-3 text-[13px] font-medium"
         >
           Cancel
         </button>
@@ -273,7 +276,7 @@ function Column({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1], delay: 0.05 * index }}
       className={cn(
-        'glass glass-flat flex w-[276px] shrink-0 flex-col gap-2.5 rounded-3xl p-3.5 transition-[background-color,box-shadow] duration-200',
+        'glass glass-flat @container flex min-w-0 flex-col gap-3 rounded-3xl p-3 transition-[background-color,box-shadow] duration-200',
         isOver && '!bg-white/85 ring-2 ring-primary/30',
       )}
     >
@@ -285,7 +288,7 @@ function Column({
         </span>
       </h2>
       <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
-        <ul ref={setNodeRef} className="flex min-h-10 flex-col gap-2">
+        <ul ref={setNodeRef} className="flex min-h-10 flex-1 flex-col gap-3">
           {tasks.map((t) => (
             <TaskCard key={t.id} task={t} disabled={disabled} onOpen={onOpen} />
           ))}
@@ -397,7 +400,8 @@ export function Board({ workspaceId, projectId, tasks, filtered, onOpen }: Board
         onDragEnd={onDragEnd}
         onDragCancel={() => setActiveId(null)}
       >
-        <div className="-mx-2 flex items-start gap-4 overflow-x-auto px-2 pb-6">
+        {/* Five equal columns that share the width. When the screen is too narrow for that, they keep a minimum width and the board scrolls. */}
+        <div className="grid auto-cols-[minmax(176px,1fr)] grid-flow-col items-stretch gap-3 overflow-x-auto pb-6">
           {TASK_STATUSES.map((status, index) => (
             <Column
               key={status}

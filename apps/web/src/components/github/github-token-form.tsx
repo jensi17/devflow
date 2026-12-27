@@ -65,3 +65,27 @@ export function GitHubTokenForm({ onConnected }: { onConnected?: () => void }) {
     </form>
   );
 }
+
+/**
+ * For someone connected through OAuth: opens the token form in place. Saving a token replaces the
+ * stored OAuth token, so there is no moment where the account is disconnected.
+ */
+export function SwitchToToken() {
+  const [open, setOpen] = useState(false);
+
+  if (!open) {
+    return (
+      <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
+        Use a token instead
+      </Button>
+    );
+  }
+  return (
+    <div className="w-full space-y-2">
+      <GitHubTokenForm onConnected={() => setOpen(false)} />
+      <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
+        Cancel
+      </Button>
+    </div>
+  );
+}

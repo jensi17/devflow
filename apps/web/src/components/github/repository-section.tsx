@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { GitHubTokenForm } from '@/components/github/github-token-form';
+import { GitHubTokenForm, SwitchToToken } from '@/components/github/github-token-form';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { describeAuthError } from '@/lib/auth-errors';
@@ -147,6 +147,8 @@ export function RepositorySection({
           </Button>
         </div>
       )}
+
+      {status.data?.connected && status.data.method === 'oauth' && <SwitchToToken />}
 
       {repo && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl p-3.5 text-sm ring-1 ring-black/[0.08]">

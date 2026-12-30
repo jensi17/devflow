@@ -11,6 +11,10 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
+  // Signed-in pages are behind a client-side guard (the access token lives only in memory), so they
+  // are deliberately not rendered at prerender time. Next's automatic "instant navigation" check
+  // reports that as an error on every page, so only segments that ask for it are validated.
+  experimental: { instantInsights: { validationLevel: 'manual-warning' } },
   turbopack: {
     rules: {
       '*.css': {

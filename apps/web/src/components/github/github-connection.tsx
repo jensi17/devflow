@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Section } from '@/components/shell/page';
-import { GitHubTokenForm } from '@/components/github/github-token-form';
+import { GitHubTokenForm, SwitchToToken } from '@/components/github/github-token-form';
 import { describeAuthError } from '@/lib/auth-errors';
 import { disconnectGitHub, getGitHubStatus, githubKeys, startGitHubConnect } from '@/lib/github';
 
@@ -98,6 +98,7 @@ export function GitHubConnection() {
             </Button>
           </div>
         )}
+        {s?.connected && s.method === 'oauth' && <SwitchToToken />}
         {s?.configured && !s.connected && (
           <div className="space-y-4">
             {s.oauthAvailable && (

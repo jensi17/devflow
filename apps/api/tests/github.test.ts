@@ -431,6 +431,20 @@ describe('connecting with a personal access token', () => {
     expect(await prisma.gitHubAccount.count({ where: { userId: u.id } })).toBe(1);
   });
 
+  it('switches an OAuth connection to a token in one step', async () => {
+    const u = await makeUser();
+    await connectGitHub(u, 'switcher');
+    const before = await prisma.gitHubAccount.findUniqueOrThrow({ where: { userId: u.id } });
+    fake.viewers.set(PAT, { id: Number(before.githubUserId), login: 'switcher' });
+
+    const res = await putToken(u, PAT);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.method).toBe('token');
+    const after = await prisma.gitHubAccount.findUniqueOrThrow({ where: { userId: u.id } });
+    expect(decryptSecret(after.encryptedToken, KEY)).toBe(PAT);
+  });
+
   it('works with only the encryption key (no OAuth app) and says so', async () => {
     const keyOnly = testEnv({ TOKEN_ENCRYPTION_KEY: KEY });
     const app2 = createApp(keyOnly, { prisma: ghPrisma, fetchFn: fakeFetch });

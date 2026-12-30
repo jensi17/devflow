@@ -30,6 +30,7 @@ API: Zod shape check, GET api.github.com/user with the token (GitHub decides if 
 - **Validated before it is saved.** A token GitHub rejects gives 422 `GITHUB_TOKEN_REJECTED` and nothing is stored. The same GitHub account cannot be linked to two users (409 `GITHUB_ACCOUNT_TAKEN`).
 - **Private to its owner.** The token is encrypted at rest, never returned by any endpoint, never logged, never put in the URL, and the web app keeps it only in component state while typing (cleared after sending; no localStorage). Sync and "list my repositories" use the signed-in caller's own token, so other workspace members never use or see it.
 - **GitHub's real permissions apply.** Repository lists and sync run with the user's own token, so GitHub shows only what that token may read. For a classic token, `repo` covers private repositories; a fine-grained token needs read access to Contents and Pull requests (and Administration to register webhooks).
+- **Switching from OAuth.** A person connected through OAuth can choose "Use a token instead". Saving the token replaces the stored OAuth token in the same row, so linked repositories keep working.
 - **Disconnect** deletes the stored token (revoke it on GitHub too if the user wants it gone there).
 
 ## How it works

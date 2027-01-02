@@ -76,6 +76,6 @@ Production dependencies: no known vulnerabilities (two transitive ones, `ws` and
 ## How it was actually deployed
 
 - Render: blueprint from `main`. The free plan has no pre-deploy command, and a cached install skips `postinstall`, so the blueprint runs `db:deploy` in the start command and `db:generate` in the build command.
-- Vercel: deployed with the Vercel CLI (`vercel deploy --prod` from the repo root; project root directory `apps/web`) because the GitHub app was not connected. Pushes to GitHub do not deploy the web app automatically until `vercel git connect` is run.
+- Vercel: first deployed with the Vercel CLI (`vercel deploy --prod` from the repo root; project root directory `apps/web`). The project is now connected to the GitHub repository (`vercel git connect`, after installing the Vercel GitHub app), so merges to `main` deploy the web app automatically.
 - Render was re-deployed after its environment changed; env edits made in the dashboard are not part of `render.yaml` (secrets and URLs are `sync: false`).
 - Variable names are in this document; their values live only in the Render and Vercel dashboards.

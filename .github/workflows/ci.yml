@@ -39,7 +39,7 @@ jobs:
       DATABASE_URL: postgresql://devflow:devflow_ci@localhost:5432/devflow
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The pnpm version comes from "packageManager" in the root package.json.
       - uses: pnpm/action-setup@v6
